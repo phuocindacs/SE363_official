@@ -36,3 +36,7 @@ build/
 # ===== Logs =====
 *.log
 logs/
+
+# ===== Dữ liệu và bí mật của pipeline =====
+data/
+collect/.salt
