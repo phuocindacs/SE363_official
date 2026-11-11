@@ -77,14 +77,10 @@ uv pip install --python .venv/Scripts/python.exe torch transformers==5.21.0 hugg
 .venv/Scripts/python collect/sessions.py manifest gdrive:LiveClip/raw
 ```
 
-**3. ASR**: chia phiên cho các GPU, sinh notebook, rồi chạy notebook trên Kaggle.
+**3. ASR**: chia phiên thành 2 phần theo giờ audio (ghi `asr/plan.csv`), rồi mở `asr/kaggle_asr_1.ipynb` trên Kaggle (GPU T4 x2) và chạy, mỗi GPU một phần. Plan đổi số phần thì sửa dòng `SHARDS` trong notebook.
 
 ```bash
 .venv/Scripts/python asr/transcribe.py plan gdrive:LiveClip/raw --shards 2
-```
-
-```bash
-.venv/Scripts/python asr/make_kaggle_nb.py
 ```
 
 **4. Cắt câu**: mọi phiên `use = 1` trong manifest, đẩy `sentences.json` lên Drive.
