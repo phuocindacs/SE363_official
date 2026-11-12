@@ -26,16 +26,47 @@ TikTok Live ─▶ [1] Thu thập ─▶ raw (Drive) ─▶ [2] Kiểm tra, dọ
 | 3. ASR | `asr/transcribe.py`, `asr/kaggle_asr_1.ipynb` | Kaggle GPU T4 x2 | `video.mp4` của các phiên trong `asr/plan.csv` | `transcript.json` (Silero VAD + PhoWhisper-large) |
 | 4. Cắt câu | `asr/resegment.py` | CPU | `transcript.json` + `data/manifest.csv` | `sentences.json` (thêm dấu câu bằng vibert-capu, cắt theo nghĩa) |
 
-Bước 3 chạy song song trên 2 GPU, mỗi GPU một phần của `asr/plan.csv`. Bước 1 và bước 3 đẩy kết quả thẳng lên Google Drive bằng rclone. Gán nhãn làm riêng, không nằm trong repo này.
+Bước 3 chạy song song trên 2 GPU, mỗi GPU một phần của `asr/plan.csv`. Bước 1 và bước 3 đẩy kết quả thẳng lên Google Drive bằng rclone. Bước gán nhãn mô tả ở mục **Gán nhãn** bên dưới; kết quả là bộ dữ liệu processed.
 
 ## Dữ liệu
 
 | Bộ | Link | Nội dung |
 |----|------|----------|
 | Raw | [LiveClip/raw](https://drive.google.com/drive/folders/1FJfSrWt5Q2JheQ8lgQ7UDHLKrZPn3Dqi) | Mỗi phiên: `video.mp4`, `comments.jsonl`, `shop_events.jsonl`, `viewers.jsonl`, `captions.jsonl`, `meta.json`, `transcript.json`, `sentences.json` |
-| Processed | _(cập nhật sau)_ | |
+| Processed | [LiveClip/processed/labels](https://drive.google.com/drive/folders/1lygly7YCsoqHjTDYEiIURfrm74AptX5O) | Nhãn cuối của mỗi phiên, mỗi phiên một file `<phiên>.json` (cửa sổ gán thứ hai có hậu tố `__w2`) |
+| Split | [split.csv](https://drive.google.com/file/d/1Wmt7DERvHoApOTl882FFu7dmdY5BsgFI/view) | Mỗi phiên (và cửa sổ) một dòng: shop, ngành, số câu, số món, phía `train` / `test` |
 
 Thư mục Drive để chế độ Restricted vì `comments.jsonl` có lời người xem. Ai cần dùng thì bấm **Request access**. Dữ liệu chỉ dùng cho nghiên cứu trong môn học, không đăng lại video.
+
+## Gán nhãn
+
+Nhãn gán trên `sentences.json` (đầu ra bước 4), theo 3 tầng từ thô đến chi tiết.
+
+| Tầng | Gán cho | Trả lời |
+|------|---------|---------|
+| 1. Product segment | Khoảng thời gian + `product_id` | Đang bán sản phẩm nào, từ đâu đến đâu? |
+| 2. Pha | Từng câu, một trong 7 nhãn | Câu này đang giới thiệu, demo, nói công dụng, báo giá, kêu chốt, trả lời hay ngoài lề? |
+| 3. Highlight + thẻ sản phẩm | Mỗi sản phẩm một cửa sổ 30–90 giây | Nếu chỉ đăng một clip thì cắt đoạn nào? Thẻ ghi gì: giá gốc, giá sale, công dụng chính |
+
+Tầng sau dựa trên tầng trước: câu mang `product_id` của product segment chứa nó, highlight nằm trong segment của sản phẩm đó. Phần không bán giữa hai sản phẩm chỉ có nhãn pha `FILLER`.
+
+**7 nhãn pha:**
+
+| Pha | Là gì | Ví dụ |
+|-----|-------|-------|
+| `INTRO` | Sản phẩm là gì: tên, brand, loại, thành phần, màu, size, thông số | "Em này là kem chống nắng dạng gel" |
+| `DEMO` | Đang thao tác thử trên camera: quẹt, thoa, mặc thử, nấu thử | "Chị quẹt thử lên môi cho mọi người xem nè" |
+| `BENEFIT` | Công dụng, hiệu quả, điểm mạnh khi dùng | "Lâu trôi tám tiếng, không khô môi" |
+| `PRICE_DEAL` | Có con số giá hoặc ưu đãi cụ thể: giá, voucher, quà tặng, combo | "Giá ngoài 199k, live chỉ 129k" |
+| `CTA` | Kêu chốt đơn, ghim giỏ, thúc mua, không kèm số giá | "Chốt nhanh nha cả nhà, ghim giỏ số 5" |
+| `QA` | Đọc hoặc trả lời câu hỏi của người xem về sản phẩm | "Bạn Hoa hỏi có màu cam không, có nha em" |
+| `FILLER` | Không bán: chào hỏi, minigame, kêu thả tim, chờ, sự cố | "Đợi chị xíu" |
+
+Khi một câu chứa nhiều pha, áp dụng lần lượt, luật đầu tiên khớp thì dừng: (1) có số giá hoặc ưu đãi → `PRICE_DEAL`; (2) đang thao tác trên camera → `DEMO`; (3) đọc hoặc trả lời câu hỏi → `QA`; (4) nói tác dụng → `BENEFIT`; (5) hối thúc mua, không kèm số → `CTA`; (6) mô tả sản phẩm là gì → `INTRO`; (7) còn lại → `FILLER`.
+
+**Đơn vị và cửa sổ gán.** Mỗi câu của `sentences.json` (mã `s0001…`) mang đúng một nhãn pha. Mỗi phiên gán trong một cửa sổ 40 phút, chọn đoạn có nhiều sản phẩm được ghim giỏ khác nhau nhất. Phiên dùng làm test có thêm cửa sổ thứ hai (hậu tố `__w2`).
+
+**Chia train và test** theo `shop_group`, để cùng một shop không nằm ở cả hai phía. Phía của từng phiên ghi ở cột cuối của `split.csv`.
 
 ## Môi trường
 
