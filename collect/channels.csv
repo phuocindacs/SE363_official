@@ -1,0 +1,20 @@
+unique_id,category,shop_group,type,enabled,note
+halinhofficial,da_nganh,halinh,kol,1,"Võ Hà Linh - KOL review, live theo sự kiện lớn (12/12...), phiên rất dài; từng bị phản ánh về giá"
+hasaki.vn,my_pham,hasaki,brand,1,Hasaki - chuỗi bán lẻ mỹ phẩm
+cocoon.vietnam,my_pham,cocoon,brand,1,Cocoon - mỹ phẩm thuần chay
+thegioiskinfood.com,my_pham,skinfood,brand,0,Thế Giới Skinfood - chuỗi mỹ phẩm
+cool.coolmate,thoi_trang,coolmate,brand,1,Coolmate - thời trang nam
+canifa_online,thoi_trang,canifa,brand,1,Canifa - thời trang gia đình
+yodyofficial.studio,thoi_trang,yody,brand,1,YODY - kênh chính
+yodyofficial_fashion,thoi_trang,yody,brand,0,YODY - kênh phụ (cùng shop_group với kênh chính)
+uyennhifashion2,thoi_trang,uyennhi,small,1,Uyển Nhi Fashion - shop quần áo nữ nhỏ
+mr.sunhouse,gia_dung,sunhouse,brand,1,Sunhouse Store Online
+sunhouse.homeliving,gia_dung,sunhouse,brand,0,Sunhouse Nhà Cửa (cùng shop_group với mr.sunhouse)
+locknlockvietnam,gia_dung,locknlock,brand,1,Locknlock Vietnam - đồ gia dụng
+concungofficial,me_be,concung,brand,1,Con Cưng - mẹ và bé; bio ghi live 8h-16h và 19h-23h mỗi ngày
+baseus.vietnam.official,dien_tu,baseus,brand,1,Baseus Vietnam Shop - phụ kiện điện thoại; bio ghi live từ 10h mỗi ngày
+baseusofficial.vietnam,dien_tu,baseus,brand,0,Baseus Vietnam Mall (cùng shop_group với kênh Shop)
+xiaomistore.vn,dien_tu,xiaomi,brand,1,Mi Store Vietnam - điện thoại và gia dụng Xiaomi
+minhnguyetfoods,thuc_pham,minhnguyet,small,1,Minh Nguyệt Foods - đồ ăn vặt
+79food,thuc_pham,79food,small,1,79Food - đặc sản Nha Trang
+realpewpew,da_nganh,realpewpew,kol,1,"PewPew - KOL review"

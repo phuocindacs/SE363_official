@@ -1,0 +1,44 @@
+unique_id,category,shop_group,type,enabled,hours,note
+cocoluxofficial,my_pham,cocolux,brand,1,,"v2 mới - Cocolux, chuỗi mỹ phẩm; bio ghi live 10h-20h mỗi ngày"
+cocolux.com,my_pham,cocolux,brand,0,,v2 mới - Cocolux kênh phụ (cùng shop_group với cocoluxofficial)
+guardianvietnam,my_pham,guardian,brand,1,,v2 mới - Guardian Việt Nam
+lemonade_cosmetics,my_pham,lemonade,brand,1,,v2 mới - Lemonade Cosmetics (đang live lúc kiểm tra 27/10)
+ahc.vietnam,my_pham,ahc,brand,1,,v2 mới - AHC Vietnam
+prettyskin.vietnam,my_pham,prettyskin,brand,1,,v2 mới - Pretty Skin Việt Nam
+senvita.official,my_pham,senvita,brand,1,,v2 mới - Senvita Việt Nam
+hasaki.vn,my_pham,hasaki,brand,1,,Hasaki - chuỗi bán lẻ mỹ phẩm (v1 chưa quay được phiên nào)
+cocoon.vietnam,my_pham,cocoon,brand,1,,Cocoon - mỹ phẩm thuần chay
+thegioiskinfood.com,my_pham,skinfood,brand,0,,Thế Giới Skinfood - hay live 18+ cần đăng nhập
+vinamilk.official,thuc_pham,vinamilk,brand,0,8-24,Vinamilk - tạm tắt: nhóm bỏ ngành thực phẩm (29/10). 0h-8h chạy host AI kèm tài khoản trợ lý AI comment (27/10) nên chỉ quay 8h-24h; bio ghi live 19h-23h
+mianlienhaohao,thuc_pham,acecook,brand,0,,v2 mới - Mì Hảo Hảo (Acecook) - tạm tắt: nhóm bỏ ngành thực phẩm (29/10)
+acecook.vietnam,thuc_pham,acecook,brand,0,,v2 mới - Acecook Việt Nam; cùng shop_group với Hảo Hảo - tạm tắt: nhóm bỏ ngành thực phẩm (29/10)
+sieuthianvattana,thuc_pham,tana,small,0,,v2 mới - Siêu thị ăn vặt TANA - tạm tắt: nhóm bỏ ngành thực phẩm (29/10)
+minhnguyetfoods,thuc_pham,minhnguyet,small,0,,Minh Nguyệt Foods - đồ ăn vặt (v1 chưa quay được phiên nào) - tạm tắt: nhóm bỏ ngành thực phẩm (29/10)
+79food,thuc_pham,79food,small,0,,79Food - đặc sản Nha Trang (v1 chưa quay được phiên nào) - tạm tắt: nhóm bỏ ngành thực phẩm (29/10)
+anker.vietnam.official,dien_tu,anker,brand,0,,"v2 mới - Anker Vietnam - tắt 30/10: đợt 3 chỉ quay logitech, fpt, sony"
+ugreenvietnam,dien_tu,ugreen,brand,0,,"v2 mới - Ugreen Việt Nam (đang live lúc kiểm tra 27/10) - tắt 30/10: đợt 3 chỉ quay logitech, fpt, sony"
+ugreenofficial.vn,dien_tu,ugreen,brand,0,,"v2 mới - UGREEN Vietnam Shop; cùng shop_group với ugreenvietnam - tắt 30/10: đợt 3 chỉ quay logitech, fpt, sony"
+ugreen.vn,dien_tu,ugreen,brand,0,,v2 mới - Ugreen Store Việt Nam (kênh phụ)
+hoco.official.vn,dien_tu,hoco,brand,0,,"v2 mới - Phụ kiện điện thoại Hoco VN - tắt 30/10: đợt 3 chỉ quay logitech, fpt, sony"
+hoaison.shop,dien_tu,hoaison,small,0,,"v2 mới - shop phụ kiện điện thoại nhỏ - tắt 30/10: đợt 3 chỉ quay logitech, fpt, sony"
+baseus.vietnam.official,dien_tu,baseus,brand,0,10-24,"Baseus Vietnam Shop - host AI ở mọi khung giờ (xem video 30/10), đã loại cả shop, không bật lại"
+baseusofficial.vietnam,dien_tu,baseus,brand,0,10-24,"Baseus Vietnam Mall (cùng shop_group với kênh Shop) - host AI, đã loại cả shop 30/10"
+xiaomistore.vn,dien_tu,xiaomi,brand,0,,"Mi Store Vietnam (v1 chưa quay được phiên nào) - tắt 30/10: đợt 3 chỉ quay logitech, fpt, sony"
+logitech.vietnam,dien_tu,logitech,brand,1,,"Logitech Store - người dùng xem 30/10, host thật"
+fpt_retail_live,dien_tu,fptshop,brand,1,,"D2C_retail_live (FPT Shop) - chuỗi bán lẻ, người dùng xem 30/10, host thật"
+sony.vietnam,dien_tu,sony,brand,1,,"Sony Vietnam Official - người dùng xem 30/10, host thật"
+kidsplazaofficial,me_be,kidsplaza,brand,1,,v2 mới - KidsPlaza; bio ghi live 8h-22h
+bibomartofficial,me_be,bibomart,brand,1,,v2 mới - Bibo Mart
+babibo.kid,me_be,babibo,small,1,,"v2 mới - Babibo.Kids, shop nhỏ; bio ghi live 12h-13h"
+concungofficial,me_be,concung,brand,1,,Con Cưng - mẹ và bé
+cool.coolmate,thoi_trang,coolmate,brand,0,,Coolmate - tạm tắt: thời trang đã đủ (8.3 giờ ở v1)
+yodyofficial.studio,thoi_trang,yody,brand,0,,YODY - tạm tắt: thời trang đã đủ (7.9 giờ ở v1)
+yodyofficial_fashion,thoi_trang,yody,brand,0,,YODY - kênh phụ
+canifa_online,thoi_trang,canifa,brand,1,,Canifa (v1 chưa quay được phiên nào)
+uyennhifashion2,thoi_trang,uyennhi,small,1,,Uyển Nhi Fashion - shop quần áo nữ nhỏ (v1 chưa quay được phiên nào)
+mr.sunhouse,gia_dung,sunhouse,brand,1,,Sunhouse Store Online
+sunhouse.homeliving,gia_dung,sunhouse,brand,0,,Sunhouse Nhà Cửa (cùng shop_group với mr.sunhouse)
+locknlockvietnam,gia_dung,locknlock,brand,1,,Locknlock Vietnam - đồ gia dụng
+philipshomeliving_vn,gia_dung,philips,brand,1,,"Philips Home Living Vietnam - shop gia dụng thứ 3, người dùng chọn 30/10"
+halinhofficial,da_nganh,halinh,kol,0,,"Võ Hà Linh - KOL, live theo sự kiện lớn, phiên rất dài - tắt 30/10: KOL chỉ giữ realpewpew (đã 13,7 giờ), không quay thêm"
+realpewpew,da_nganh,realpewpew,kol,0,,"PewPew - KOL - tắt 30/10: KOL chỉ giữ realpewpew (đã 13,7 giờ), không quay thêm"
