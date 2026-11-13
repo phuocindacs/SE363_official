@@ -35,6 +35,8 @@ Bước 3 chạy song song trên 2 GPU, mỗi GPU một phần của `asr/plan.c
 | Raw | [LiveClip/raw](https://drive.google.com/drive/folders/1FJfSrWt5Q2JheQ8lgQ7UDHLKrZPn3Dqi) | Mỗi phiên: `video.mp4`, `comments.jsonl`, `shop_events.jsonl`, `viewers.jsonl`, `captions.jsonl`, `meta.json`, `transcript.json`, `sentences.json` |
 | Processed | [LiveClip/processed_v2/labels](https://drive.google.com/drive/folders/1tbUSWr_Yq1_o0aIWrh998i1p6fJ7unXY) | Nhãn cuối của mỗi phiên, mỗi phiên một file `<phiên>.json` (cửa sổ gán thứ hai có hậu tố `__w2`) |
 | Split | [split.csv](https://drive.google.com/file/d/14r2E-L9mK-zWIuNRSnlQqSxIAjlvQYpR/view) | Mỗi phiên (và cửa sổ) một dòng: shop, ngành, số câu, số món, phía `train` / `test` |
+| Batches | [batches.csv](https://drive.google.com/file/d/19APu6mE0PSC9nGLyKFC3U3yt3cFVzIqK/view) | Mỗi phiên một dòng: shop, ngành, số câu trong cửa sổ gán, cột `use` (`all` dùng cho mọi việc, `phase` chỉ để học nhãn pha) |
+| Manifest | [manifest.csv](https://drive.google.com/file/d/1a-Nh3Pd3rv4kBbB7z5ymCOqiFcCsu-Aa/view) | Mọi phiên đã quay (81 phiên): giờ quay, số comment, số câu, link video, `use` = 1 là dùng được, `use` = 0 kèm lý do ở `exclude_reason` |
 
 ### Phiên loại khỏi dữ liệu thô
 
