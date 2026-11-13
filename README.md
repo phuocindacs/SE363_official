@@ -33,8 +33,28 @@ Bước 3 chạy song song trên 2 GPU, mỗi GPU một phần của `asr/plan.c
 | Bộ | Link | Nội dung |
 |----|------|----------|
 | Raw | [LiveClip/raw](https://drive.google.com/drive/folders/1FJfSrWt5Q2JheQ8lgQ7UDHLKrZPn3Dqi) | Mỗi phiên: `video.mp4`, `comments.jsonl`, `shop_events.jsonl`, `viewers.jsonl`, `captions.jsonl`, `meta.json`, `transcript.json`, `sentences.json` |
-| Processed | [LiveClip/processed/labels](https://drive.google.com/drive/folders/1lygly7YCsoqHjTDYEiIURfrm74AptX5O) | Nhãn cuối của mỗi phiên, mỗi phiên một file `<phiên>.json` (cửa sổ gán thứ hai có hậu tố `__w2`) |
-| Split | [split.csv](https://drive.google.com/file/d/1Wmt7DERvHoApOTl882FFu7dmdY5BsgFI/view) | Mỗi phiên (và cửa sổ) một dòng: shop, ngành, số câu, số món, phía `train` / `test` |
+| Processed | [LiveClip/processed_v2/labels](https://drive.google.com/drive/folders/1tbUSWr_Yq1_o0aIWrh998i1p6fJ7unXY) | Nhãn cuối của mỗi phiên, mỗi phiên một file `<phiên>.json` (cửa sổ gán thứ hai có hậu tố `__w2`) |
+| Split | [split.csv](https://drive.google.com/file/d/14r2E-L9mK-zWIuNRSnlQqSxIAjlvQYpR/view) | Mỗi phiên (và cửa sổ) một dòng: shop, ngành, số câu, số món, phía `train` / `test` |
+
+### Phiên loại khỏi dữ liệu thô
+
+Đã quay 81 phiên (95,1 giờ). Loại 30 phiên, còn **51 phiên dùng được** của 18 shop (`use = 1` trong `manifest.csv`, lý do ở cột `exclude_reason`). Phiên bị loại không xoá khỏi Drive, chỉ đánh dấu `exclude` trong `meta.json`.
+
+| Số phiên | Phiên | Lý do |
+|----------|-------|-------|
+| 8 | Baseus (`baseus.vietnam.official_20261025_0201`, `_0850`, `_1043`, `20261027_0034`, `_0236`, `_0437`, `_0639`, `_0841`) | Host AI: khung hình có nhãn "AI-generated content". Xem video thấy host AI ở mọi khung giờ nên loại cả shop |
+| 5 | Vinamilk (`vinamilk.official_20261027_0033`, `_0148`, `_0349`, `_0534`, `_0736`) | Host AI, comment gần như toàn của tài khoản trợ lý AI của shop |
+| 16 | FPT Shop, các mảnh dưới 4 phút (`fpt_retail_live_20261030_1456`, `_1900`, `_1903`, `_1903_p2`, `_1906`, `_1949` đến `_2014`) | Luồng đứt liên tục (lỗi giải mã) nên mỗi mảnh quá ngắn để gán sản phẩm |
+| 1 | `babibo.kid_20261027_0938` | Host nép ngoài khung hình, chỉ đọc lại một đoạn kịch bản chung chung, 0 comment |
+
+Trong 51 phiên dùng được, 6 phiên bỏ tiếp khi gán nhãn (`use = none` trong `batches.csv`), nên không có trong `split.csv`:
+
+| Phiên | Lý do |
+|-------|-------|
+| `fpt_retail_live_20261030_1418`, `_1428`, `_1436`, `_1447`, `_1934` | 5 mảnh FPT dài nhất, nhưng chữ ASR méo rất nặng |
+| `ugreenvietnam_20261027_0034` | Không bán món nào |
+
+Ngành thực phẩm bỏ khỏi phạm vi từ 29/10 vì chỉ có một shop (Vinamilk). Phiên Vinamilk còn lại `vinamilk.official_20261027_0801` giữ lại và chỉ nằm ở phía train.
 
 Thư mục Drive để chế độ Restricted vì `comments.jsonl` có lời người xem. Ai cần dùng thì bấm **Request access**. Dữ liệu chỉ dùng cho nghiên cứu trong môn học, không đăng lại video.
 
@@ -66,7 +86,29 @@ Khi một câu chứa nhiều pha, áp dụng lần lượt, luật đầu tiên
 
 **Đơn vị và cửa sổ gán.** Mỗi câu của `sentences.json` (mã `s0001…`) mang đúng một nhãn pha. Mỗi phiên gán trong một cửa sổ 40 phút, chọn đoạn có nhiều sản phẩm được ghim giỏ khác nhau nhất. Phiên dùng làm test có thêm cửa sổ thứ hai (hậu tố `__w2`).
 
-**Chia train và test** theo `shop_group`, để cùng một shop không nằm ở cả hai phía. Phía của từng phiên ghi ở cột cuối của `split.csv`.
+### Chia train và test
+
+Chia theo `shop_group`: một shop chỉ nằm ở một phía, để model không học thuộc cách nói của chính shop sẽ bị chấm. Phía của từng phiên ghi ở cột cuối `side` của `split.csv`. Sau khi loại phiên (mục "Phiên loại khỏi dữ liệu thô" ở trên) còn 45 phiên, 49 bản nhãn (4 phiên test có thêm cửa sổ thứ hai).
+
+| Phía | Số shop | Số bản nhãn | Số câu | Số món |
+|------|---------|-------------|--------|--------|
+| `train` | 12 | 36 | 12.226 | 285 |
+| `test` | 5 | 9 | 3.884 | 71 |
+| `bo` | 2 (cùng shop với test) | 4 | 1.367 | 32 |
+
+- **Shop train:** anker, babibo, canifa, cocoon, concung, coolmate, lemonade, philips, realpewpew, sony, sunhouse, vinamilk.
+- **Phiên test:** mỗi phiên người xem video kiểm toàn bộ. Test gồm 5 shop, mỗi shop một phiên, thuộc 5 ngành:
+
+  | Phiên | Shop | Ngành | Cửa sổ | Câu | Món |
+  |-------|------|-------|--------|-----|-----|
+  | `tt_prettyskin.vietnam_20261027_0922` | prettyskin | mỹ phẩm | 1, 2 | 346, 297 | 7, 9 |
+  | `tt_bibomartofficial_20261027_0803` | bibomart | mẹ và bé | 1, 2 | 349, 435 | 13, 8 |
+  | `tt_yodyofficial.studio_20261025_1647` | yody | thời trang | 1, 2 | 601, 574 | 3, 3 |
+  | `tt_locknlockvietnam_20261025_1103` | locknlock | gia dụng | 1 | 451 | 12 |
+  | `tt_ugreenofficial.vn_20261027_0803` | ugreen | điện tử | 1, 2 | 456, 375 | 9, 7 |
+
+- **Phía `bo`:** 4 phiên cùng shop với phiên test nhưng chưa được kiểm toàn bộ bằng video, nên không dùng cho train hay test, để shop test không lọt sang train: `tt_locknlockvietnam_20261025_2237`, `tt_locknlockvietnam_20261027_0932`, `tt_yodyofficial.studio_20261025_0727`, `tt_yodyofficial.studio_20261025_0937`.
+- **Chỉ học pha:** 9 phiên gần như không bán hàng (babibo_0730, coolmate_1013, coolmate_2250, sunhouse_2310, philips_1416, philips_1617, sony_1415, realpewpew_0631, realpewpew_0630) chỉ dùng để học nhãn pha, không dùng khi học hay chấm tách món và highlight (cột `use` = `phase` trong `batches.csv`).
 
 ## Môi trường
 
