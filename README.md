@@ -68,7 +68,7 @@ Nhãn gán trên `sentences.json` (đầu ra bước 4), theo 3 tầng từ thô
 |------|---------|---------|
 | 1. Product segment | Khoảng thời gian + `product_id` | Đang bán sản phẩm nào, từ đâu đến đâu? |
 | 2. Pha | Từng câu, một trong 7 nhãn | Câu này đang giới thiệu, demo, nói công dụng, báo giá, kêu chốt, trả lời hay ngoài lề? |
-| 3. Highlight + thẻ sản phẩm | Mỗi sản phẩm một đoạn liền 30–90 giây (giây bắt đầu, giây kết thúc) | Nếu chỉ đăng một clip thì cắt đoạn nào? Thẻ ghi gì: giá gốc, giá sale, công dụng chính |
+| 3. Highlight + thẻ sản phẩm | Mỗi sản phẩm chọn một khúc liền 30–90 giây trong đoạn bán sản phẩm đó (giây bắt đầu, giây kết thúc) | Nếu chỉ đăng một clip thì cắt đoạn nào? Thẻ ghi gì: giá gốc, giá sale, công dụng chính |
 
 Tầng sau dựa trên tầng trước: câu mang `product_id` của product segment chứa nó, highlight nằm trong segment của sản phẩm đó. Phần không bán giữa hai sản phẩm chỉ có nhãn pha `FILLER`.
 
