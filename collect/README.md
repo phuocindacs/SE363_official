@@ -56,6 +56,7 @@ Dung lượng đo thử: `hd` khoảng 1,9 Mbps ≈ 850 MB/giờ; `ao` khoảng 
 | `shop_events.jsonl` | Sự kiện giỏ hàng; `pop_product_id` là sản phẩm đang được ghim. Chỉ dùng làm tín hiệu tham khảo, **không** dùng làm nhãn |
 | `viewers.jsonl` | Số người xem theo thời gian |
 | `captions.jsonl` | Phụ đề tự động của TikTok, nếu phiên có bật (thường trống) |
+| `engagement.jsonl` | (từ 25/11) Thả tim, quà, chia sẻ, theo dõi: `t`, `ts_wall`, `type` (`like`/`gift`/`share`/`follow`), `count`, `total` (tổng tim của phòng, chỉ có ở `like`), `user_hash`; quà có `gift_id`, `repeat_end`, `diamonds` |
 | `meta.json` | Tiêu đề live, `category`, chất lượng, mốc thời gian, lý do kết thúc, cờ `exclude` |
 | `ffmpeg.log` | Log lỗi của ffmpeg |
 
@@ -87,7 +88,7 @@ Khi `check` báo một phiên "dài mà rất ít comment", hãy mở video xem.
 - Thư mục: [LiveClip](https://drive.google.com/drive/folders/1g7bBulryx94nM286Kl5MByJ9PSIC2-Qn), các phiên nằm trong [LiveClip/raw](https://drive.google.com/drive/folders/1FJfSrWt5Q2JheQ8lgQ7UDHLKrZPn3Dqi).
 - Chủ thư mục: tài khoản Drive `phuocnda1107`. Ai chưa mở được thì bấm **Request access** trên Drive.
 - Quyền truy cập nên để **Restricted** và thêm từng thành viên, không để "Anyone with the link", vì trong `comments.jsonl` có lời người xem.
-- Notebook Kaggle đẩy lên Drive qua rclone (remote `gdrive`, scope `drive.file`). App OAuth đang ở chế độ Testing nên token hết hạn sau 7 ngày: token tạo đêm 24/10/2026, cần làm mới khoảng 31/10/2026 bằng `rclone config reconnect gdrive:` rồi cập nhật secret `GDRIVE_TOKEN`.
+- Notebook Kaggle đẩy lên Drive qua rclone (remote `gdrive`, scope `drive.file`). Từ 9/12/2026 app OAuth (project Google Cloud `se363-512616`) đã ở chế độ **In production**, nên refresh token không còn hết hạn sau 7 ngày (trước đó ở Testing phải `rclone config reconnect gdrive:` mỗi tuần). Máy khác dùng chung `rclone.conf` của tài khoản `phuocnda1107` (gửi riêng, không qua git); xem `handoff/2026-12-09-drive-va-bao-cao-mot-file.md`.
 - Không ghi client secret, token, salt vào file này hay bất kỳ file nào trong repo.
 
 ## Danh sách kênh v2 (bù các ngành còn thiếu)
@@ -154,13 +155,80 @@ Copy phần JSON một dòng nằm sau `token = `, dạng `{"access_token":"..."
   - `SIGN_API_KEY`: không bắt buộc.
 - Đưa code lên Kaggle. Repo đang private nên chọn một trong hai cách:
   - Upload `collect_live.py` và `channels.csv` thành một Kaggle Dataset (private), rồi **Add Input** vào notebook. Mỗi lần sửa script thì tạo version mới cho dataset. Cách này không cần token, nên dùng cách này.
-  - Hoặc thêm secret `GITHUB_TOKEN` để notebook tự clone repo. Repo thuộc tài khoản `phuocindacs`, nên token fine-grained của thành viên khác sẽ không đọc được; phải dùng token classic quyền `repo` (đọc được mọi repo private của bạn) hoặc nhờ chủ repo tạo token.
+  - Hoặc thêm secret `GITHUB_TOKEN` để notebook tự clone repo. Repo thuộc tài khoản `vanductan-NLT`, nên token fine-grained của thành viên khác sẽ không đọc được; phải dùng token classic quyền `repo` (đọc được mọi repo private của bạn) hoặc nhờ chủ repo tạo token.
 
 **3. Chạy thử:** để `MODE = "test"` rồi chạy từng cell. Notebook in ra kênh nào đang live, quay thử 1 phút kênh đầu tiên và đẩy lên `LiveClip/test` trên Drive.
 
 **4. Chạy thật:** đổi `MODE = "full"` → **Save Version → Save & Run All**, khởi động trước giờ shop live (khoảng 18h). Notebook tự dừng sau `STOP_AFTER_HOURS` giờ (mặc định 11). Phiên nào xong thì sau tối đa 5 phút được đẩy vào `LiveClip/raw`; phiên đẩy lỗi nằm lại trong output của version.
 
 Token Drive chỉ được đưa vào biến môi trường, không ghi vào `/kaggle/working`, nên không lọt vào output của notebook. Muốn thu hồi quyền thì vào Google Account → Security → phần kết nối với ứng dụng bên thứ ba → rclone.
+
+## Dò kênh đông người xem (25/11)
+
+`collect/scout.py` hỏi từng kênh trong danh sách ứng viên. Kênh đang live thì in số người đang xem, tổng lượt vào
+phòng, có gắn giỏ hàng không (`has_commerce_goods`), giờ bắt đầu, tiêu đề, xếp theo người xem, và ghi thêm vào
+`data/scout/scout.csv`. TikTok không có API công khai liệt kê mọi live, nên phải tự đưa danh sách ứng viên: mặc định
+là mọi kênh trong `collect/channels*.csv`; thêm kênh bằng `--users a,b` hoặc `--file <tệp mỗi dòng một tên>`. Canh
+cả buổi tối để lấy số đỉnh: `--every 15 --hours 4`. Live 18+ ghi chú riêng vì không quay được.
+
+Chạy 24/11 22:06 trên 44 kênh cũ: 19 kênh đang live, đông nhất vinamilk 118 và cocoon 117 người, còn lại dưới 75 người.
+
+## Quay liên tục trên Kaggle: vòng tự nối phiên (25/11)
+
+`collect/kaggle_chain.py` (để quay thêm live đông người và một tập test mới). Mỗi phiên Kaggle tối đa
+12 giờ, nên notebook gần hết giờ tự gọi API Kaggle đẩy phiên kế tiếp. Hai notebook xen kẽ `liveclip-collect-a` ↔
+`liveclip-collect-b`.
+
+- **Nối phiên:** trước giờ dừng 30 phút, phiên đang chạy đẩy notebook còn lại. Phiên mới cài đặt xong thì chờ
+  "gậy" `chain/baton.json` trên Drive. Phiên cũ quay tới 11,3 giờ, dừng êm (ffmpeg, remux, `meta.json`), ghi gậy,
+  rồi đẩy nốt lên Drive. Phiên mới thấy gậy thì quay tiếp, nên khoảng hở chỉ cỡ vài chục giây. Một live kéo dài qua
+  lúc nối phiên sẽ thành 2 thư mục liền nhau (ghép được theo `room_id` trong `meta.json`).
+- **Khoá:** Kaggle không cấp Secrets cho lần chạy kích hoạt bằng API, nên khoá nằm trong dataset riêng tư
+  `liveclip-chain-creds` (một file JSON gồm token Drive, salt, token API Kaggle, tên chủ). Dataset riêng tư chỉ tài
+  khoản đó thấy. Notebook không in khoá ra log.
+- **Dữ liệu:** đẩy vào `gdrive:LiveClip/raw_chain`, tách khỏi `raw/` cũ đã gán nhãn. `sessions.py` chạy được trên
+  thư mục này: `python collect/sessions.py check gdrive:LiveClip/raw_chain`.
+- **Nhật ký:** `gdrive:LiveClip/chain/runs/<run>.json` (trạng thái, số phiên đã đẩy, lần nối, lỗi), xem bằng `status`.
+- **Tự dừng:** có cờ `chain/STOP`, Drive còn dưới `MIN_FREE_GB` (30 GB), quá `UNTIL` hoặc quá `MAX_GEN`.
+
+Các bước (mọi lệnh cùng một tài khoản Kaggle; thêm `--token-file ~/.kaggle_2/access_token.txt` trước tên lệnh để
+dùng tài khoản thứ hai):
+
+```bash
+python collect/kaggle_chain.py creds --kaggle-token ~/.kaggle_boo/access_token.txt   # một lần, và mỗi khi làm mới token Drive
+python collect/kaggle_chain.py code             # mỗi khi sửa collect_live.py, channels_v4.csv hay cấu hình
+python collect/kaggle_chain.py start --mode test   # thử cả vòng ~40 phút, ghi vào gdrive:LiveClip/chain_test
+python collect/kaggle_chain.py status --mode test
+python collect/kaggle_chain.py start            # chạy thật
+python collect/kaggle_chain.py status
+python collect/kaggle_chain.py stop             # phiên đang chạy quay nốt, không nối tiếp; --now: dừng quay ngay
+```
+
+Token Kaggle trong khoá phải là **token API tạo ở kaggle.com/settings/api** ("Generate New Token"), lưu ra file ngoài
+repo. Đăng nhập kiểu `kaggle auth login` (OAuth) để lại `~/.kaggle/access_token` chỉ sống khoảng 1 giờ, notebook không
+tự làm mới được (lần thử đầu 24/11 không nối được phiên vì vậy). `creds` tự kiểm token chạy được khi không có đăng nhập
+OAuth rồi mới upload.
+
+Chạy thử trên Kaggle 24/11 (`--mode test`): đời 1 quay 4 phiên, đẩy đời 2 ở phút 8; đời 1 dừng
+21:47:04, đời 2 nhận gậy và quay tiếp trong cùng phút; đời 2 đẩy 2 phiên, dừng đúng ở `MAX_GEN`; không phiên nào bị
+bỏ lại trên Kaggle. Phiên mở ngay trước giờ dừng cũng được lưu đủ (`end_reason: stopped`) sau khi `collect_live.py`
+đổi sang dừng bằng cờ.
+
+**Quay thành mảnh 5 phút (25/11 tối):** `collect_live.py --chunk-seconds 300` chạy một ffmpeg suốt live, muxer segment tự mở file mới `parts/part_00000.ts`… ở khung hình khoá sau mỗi ~5 phút; `parts.csv` ghi tên mảnh, giây bắt đầu, kết thúc. Mảnh nối liền (thử 25/11: hở ≤ 0,001 giây), không còn cắt phiên 2 giờ (trước đó mỗi lần cắt hở ~63 giây). Notebook mỗi phút chuyển các mảnh đã xong lên Drive (video trên Drive trễ ~5–6 phút so với live), mỗi 5 phút chép các file sự kiện; phiên xong thì ghi `meta.json` (có `n_parts`, `max_part_gap_s`). Ghép thành video: `python collect/merge_parts.py gdrive:LiveClip/raw_chain/<phiên> [--from S --to S] [--check]` (tải mảnh cần về `data/.cache`, nối `-c copy`; ghép cả phiên thì `t` của video trùng `t` của comment).
+
+Cấu hình quay (kênh `CHANNELS_FILE = channels_v4.csv`, chất lượng, số live cùng lúc, `RUN_HOURS`, `UNTIL`…) nằm trong
+chuỗi `CONFIG` của `kaggle_chain.py`. Sửa xong chạy `code`, phiên kế tiếp sẽ dùng bản mới. `channels_v4.csv`: `roborockmaylausan`; `cerave.vn` đã tắt vì không phải kênh CeraVe (tài khoản cá nhân).
+`scout.py` giờ in tên hiển thị, số người theo dõi, lần live gần nhất để kiểm đúng kênh shop trước khi thêm.
+
+Cần biết:
+- **Token Drive:** từ 9/12 app OAuth đã ở "In production" (scope `drive.file` không phải xét duyệt, chỉ cần
+  trang chủ + chính sách bảo mật, đặt ở `phuocindacs.github.io`), nên refresh token không hết hạn theo tuần. Khi nào
+  đổi `rclone.conf` (reconnect, đổi tài khoản) thì chạy lại `kaggle_chain.py creds`.
+- **Dung lượng:** `hd` tốn khoảng 850 MB mỗi giờ mỗi kênh. Quay 24/7 nhiều kênh sẽ đầy Drive nhanh: chọn ít kênh,
+  hạ `QUALITY`, hoặc đặt `UNTIL`.
+- **Điều khoản Kaggle:** chưa kiểm Kaggle có cho chạy nối liên tục kiểu này không. Nên chạy bằng tài khoản Kaggle của chính
+  mình, không dùng tài khoản của người khác.
+- Test không cần mạng (Drive giả, Kaggle giả, hai đời liên tiếp): `python collect/test_kaggle_chain.py`.
 
 ## Lưu ý
 
