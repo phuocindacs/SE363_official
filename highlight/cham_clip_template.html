@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chấm clip highlight</title>
+<!-- Sinh từ highlight/cham_clip_template.html bằng `python highlight/cham_clip.py trang`; đừng sửa tay file đã sinh. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d2128; --muted: #646b76; --line: #dcdad3;
+  --accent: #2f5d8a; --ok: #1f7a4d; --ok-bg: #e3f2ea; --near: #9a6700; --near-bg: #fbf0d4;
+  --bad: #b3261e; --bad-bg: #fbe4e2; --chip: #eeece6; --hl: #eef3f9;
+  --f-ui: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif; --f-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15181d; --panel: #1d2128; --ink: #e8e9ec; --muted: #9aa1ac; --line: #323843;
+  --accent: #8ab4e0; --ok: #6fcf9c; --ok-bg: #173527; --near: #e6b450; --near-bg: #3a2f14;
+  --bad: #f0857d; --bad-bg: #3d1d1b; --chip: #272c35; --hl: #1f2a37; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15181d; --panel: #1d2128; --ink: #e8e9ec; --muted: #9aa1ac; --line: #323843;
+  --accent: #8ab4e0; --ok: #6fcf9c; --ok-bg: #173527; --near: #e6b450; --near-bg: #3a2f14;
+  --bad: #f0857d; --bad-bg: #3d1d1b; --chip: #272c35; --hl: #1f2a37; color-scheme: dark }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 800px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 20px; margin: 0; }
+.sub { color: var(--muted); margin: 2px 0 0; font-size: 14px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; }
+.progress { font-family: var(--f-mono); font-size: 13px; color: var(--muted); }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.who input { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); width: 200px; max-width: 100%; }
+details.rules { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+details.rules summary { cursor: pointer; font-weight: 600; }
+details.rules ul { margin: 8px 0 2px; padding-left: 20px; display: grid; gap: 4px; }
+details.rules p { margin: 8px 0 0; }
+.dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.dot { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font: 600 11px var(--f-mono); cursor: pointer; }
+.dot.done { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.dot.part { background: var(--near-bg); color: var(--near); border-color: transparent; }
+.dot.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 10px; }
+.eyebrow { font: 600 11px var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.name { font-size: 18px; font-weight: 700; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 14px; }
+.meta b { color: var(--ink); }
+.meta a { color: var(--accent); font-weight: 600; }
+.lines { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ln { display: grid; grid-template-columns: 52px 1fr; gap: 8px; padding: 4px 10px; font-size: 14px; color: var(--muted); }
+.ln.in { background: var(--hl); color: var(--ink); }
+.ln .t { font: 12px var(--f-mono); padding-top: 2px; }
+.legend { font-size: 12px; color: var(--muted); }
+.ln .alt { display: block; font-size: 13px; color: var(--muted); font-style: italic; }
+.textbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.crit { display: grid; grid-template-columns: 210px 1fr; gap: 6px 12px; align-items: start; padding: 6px 0; border-top: 1px dashed var(--line); }
+.crit .q { font-size: 14px; font-weight: 600; }
+.crit .h { font-size: 12px; color: var(--muted); font-weight: 400; display: block; }
+@media (max-width: 560px) { .crit { grid-template-columns: 1fr; } }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button { font: inherit; }
+.seg { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 14px; }
+.seg[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.seg[aria-pressed="true"].good { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.seg[aria-pressed="true"].mid { background: var(--near-bg); color: var(--near); border-color: var(--near); }
+.seg[aria-pressed="true"].bad { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+textarea.note { width: 100%; min-height: 48px; font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); resize: vertical; }
+.chip { border: 1px solid transparent; background: var(--chip); color: var(--muted); border-radius: 999px; padding: 3px 10px; font-size: 13px; cursor: pointer; }
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.nav { display: flex; gap: 10px; justify-content: space-between; }
+.navbtn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 8px 16px; cursor: pointer; font-weight: 600; }
+.navbtn.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.navbtn:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.done-box { background: var(--ok-bg); color: var(--ok); border-radius: 8px; padding: 10px 14px; font-weight: 600; }
+.export { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
+.export h2 { font-size: 15px; margin: 0; }
+.export p { margin: 0; font-size: 13px; color: var(--muted); }
+.export textarea { width: 100%; min-height: 120px; font: 12px var(--f-mono); padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.export textarea[hidden] { display: none; }
+.copied { font-size: 13px; color: var(--ok); font-weight: 600; }
+.copied.warn { color: var(--near); }
+code { font-family: var(--f-mono); font-size: 0.9em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <div>
+      <h1>Chấm clip highlight</h1>
+      <p class="sub">Clip máy cắt từ live (30–90 giây). Chấm như thể bạn là shop: clip này đăng được không?</p>
+    </div>
+    <div class="progress" id="progress">0/0 clip</div>
+  </header>
+
+  <label class="who">Người chấm: <input id="rater" type="text" placeholder="vd. Tan" autocomplete="off"></label>
+
+  <details class="rules" id="rules">
+    <summary>Cách chấm (đọc một lần, khoảng 2 phút)</summary>
+    <ul>
+      <li>Mỗi clip: đọc lời host (dòng tô nền là trong clip, dòng mờ là ngay trước/sau). Muốn thì bấm link xem video (tua sẵn tới gần đầu clip).</li>
+      <li><b>Hai câu cảm nhận</b> trước: nếu là shop, bạn có đăng clip này làm <b>clip giới thiệu</b> (đăng lâu dài) không, và làm <b>clip chốt deal</b> (đăng ngay trong live) không: đăng được / tạm / không. Trả lời theo cảm giác, đừng cộng điểm.</li>
+      <li>Rồi chấm <b>5 tiêu chí</b>, mỗi cái 0 / 1 / 2 (gợi ý ngắn ở từng dòng). Đầy đủ ở <code>highlight/thang_diem_clip_v1.md</code>.</li>
+      <li>Chữ do máy nghe nên có thể méo; chấm theo ý host muốn nói. Có hai bản chữ của hai máy nghe khác nhau (PhoWhisper, Gipformer): câu nào khó hiểu thì đổi bản chữ hoặc xem cả hai ở nút trên khung lời host. Không chắc thì bấm "không chắc", ghi chú nếu cần.</li>
+      <li>Chấm độc lập, đừng xem kết quả người khác hay điểm của máy trước.</li>
+    </ul>
+  </details>
+
+  <div class="dots" id="dots"></div>
+  <section class="card" id="card"></section>
+
+  <div class="nav">
+    <button class="navbtn" id="prev" type="button">← Clip trước</button>
+    <button class="navbtn primary" id="next" type="button">Clip sau →</button>
+  </div>
+  <div class="done-box" id="allDone" hidden>Đã chấm hết. Bấm "Copy kết quả" bên dưới rồi gửi cho nhóm.</div>
+
+  <section class="export">
+    <h2>Kết quả</h2>
+    <p>Chấm dở vẫn copy được. Dán vào file, vd. <code>data/labels/kiem/cham_clip_ratings_Tan.json</code>, rồi chạy
+      <code>python highlight/cham_clip.py tinh &lt;file&gt;</code>. Kết quả tự giữ trong trình duyệt này.</p>
+    <div class="row">
+      <button class="navbtn primary" id="copy" type="button">Copy kết quả</button>
+      <button class="navbtn" id="download" type="button">Tải file .json</button>
+      <span class="copied" id="copied" aria-live="polite"></span>
+    </div>
+    <textarea id="dump" readonly hidden aria-label="Kết quả dạng JSON"></textarea>
+  </section>
+</div>
+
+<script>
+const ITEMS = __ITEMS__;
+const PAGE = "cham_clip_v1";
+const OVERALL = [["overall_intro", "Đăng làm clip giới thiệu?"], ["overall_deal", "Đăng làm clip chốt deal?"]];
+const LEVELS = [["dat", "Đăng được", "good"], ["tam", "Tạm", "mid"], ["khong", "Không", "bad"]];
+const CRITS = [
+  ["c1", "1. Nhận ra món", "2: tên/mã món nói trong ~10 giây đầu · 1: nói muộn hoặc chỉ \"món này\", \"mã 34\" · 0: không nhắc"],
+  ["c2", "2. Lý do để mua", "2: ≥ 2 công dụng cụ thể hoặc thử trên camera có kết quả · 1: 1 công dụng hoặc khen chung · 0: chỉ tên, giá, mã"],
+  ["c3", "3. Trọn ý", "2: mở đầu ý, kết cuối ý · 1: đầu/cuối hụt chút · 0: mở hoặc kết giữa chừng"],
+  ["c4", "4. Sạch, đúng món", "2: cả clip về món này · 1: lạc đề tới ~10 giây · 0: lạc đề hơn 10 giây hoặc nửa clip món khác"],
+  ["c5", "5. Giá và kêu chốt", "2: giá cụ thể + ưu đãi/kêu chốt · 1: giá mơ hồ hoặc chỉ kêu chốt · 0: không có"],
+];
+const ratings = {};
+let cur = 0, textMode = "pw";
+const $ = (id) => document.getElementById(id);
+function lsGet(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }
+function lsPut(k, v) { try { localStorage.setItem(k, v); } catch {} }
+try { Object.assign(ratings, JSON.parse(lsGet(PAGE, "{}"))); } catch {}
+{ const c = Number(lsGet(PAGE + "_cur", "0")); if (c >= 0 && c < ITEMS.length) cur = c; }
+{ const t = lsGet(PAGE + "_text", "pw"); if (["pw", "gip", "both"].includes(t)) textMode = t; }
+$("rater").value = lsGet("cham_ten_rater", "");
+$("rater").addEventListener("input", () => lsPut("cham_ten_rater", $("rater").value.trim()));
+if (lsGet(PAGE + "_seen", "") !== "1") { $("rules").open = true; lsPut(PAGE + "_seen", "1"); }
+
+const KEYS = [...OVERALL.map((o) => o[0]), ...CRITS.map((c) => c[0])];
+const state = (it) => { const r = ratings[it.id] || {}; const k = KEYS.filter((x) => r[x] !== undefined).length; return k === 0 ? "" : k === KEYS.length ? "done" : "part"; };
+const doneCount = () => ITEMS.filter((it) => state(it) === "done").length;
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function set(id, key, v) {
+  const x = { ...(ratings[id] || {}) };
+  if (x[key] === v) delete x[key]; else x[key] = v;
+  save(id, x);
+}
+function save(id, v) { ratings[id] = v; lsPut(PAGE, JSON.stringify(ratings)); render(); }
+
+function buttons(it, key, vals) {
+  const r = ratings[it.id] || {};
+  const row = el("div", "row");
+  vals.forEach(([v, txt, tone]) => {
+    const b = el("button", "seg " + (tone || ""), txt); b.type = "button";
+    b.setAttribute("aria-pressed", r[key] === v ? "true" : "false");
+    b.onclick = () => set(it.id, key, v);
+    row.append(b);
+  });
+  return row;
+}
+
+function renderCard() {
+  const it = ITEMS[cur], r = ratings[it.id] || {};
+  const c = $("card"); c.textContent = "";
+  c.append(el("div", "eyebrow", `Clip ${cur + 1} / ${ITEMS.length}`), el("div", "name", it.name || "(món chưa có tên)"));
+  const m = el("div", "meta");
+  m.append(el("span", "", `Shop: ${it.shop}`), el("span", "", `Clip: ${it.time} (${it.dur} giây)`));
+  if (it.video) { const a = el("a", "", "Xem video ↗"); a.href = it.video; a.target = "_blank"; a.rel = "noopener"; m.append(a); }
+  c.append(m);
+  const tb = el("div", "textbar"); tb.append("Bản chữ:");
+  [["pw", "PhoWhisper"], ["gip", "Gipformer"], ["both", "Cả hai"]].forEach(([v, txt]) => {
+    const b = el("button", "seg", txt); b.type = "button"; b.setAttribute("aria-pressed", textMode === v ? "true" : "false");
+    b.onclick = () => { textMode = v; lsPut(PAGE + "_text", v); render(); }; tb.append(b);
+  });
+  c.append(tb);
+  const box = el("div", "lines");
+  it.lines.forEach((ln) => {
+    const d = el("div", "ln" + (ln.in ? " in" : "")); const body = el("span", "");
+    const main = textMode === "gip" ? (ln.gip || "(Gipformer không có chữ câu này)") : ln.text;
+    body.append(main);
+    if (textMode === "both") body.append(el("span", "alt", "Gipformer: " + (ln.gip || "(không có)")));
+    d.append(el("span", "t", ln.t), body); box.append(d);
+  });
+  c.append(box, el("div", "legend", "Dòng tô nền: trong clip. Dòng mờ: ngay trước hoặc sau clip."));
+  OVERALL.forEach(([k, q]) => { const row = el("div", "crit"); row.append(el("div", "q", q), buttons(it, k, LEVELS)); c.append(row); });
+  CRITS.forEach(([k, q, h]) => {
+    const row = el("div", "crit"); const lab = el("div", "q", q); lab.append(el("span", "h", h));
+    row.append(lab, buttons(it, k, [[0, "0", "bad"], [1, "1", "mid"], [2, "2", "good"]])); c.append(row);
+  });
+  const extra = el("div", "crit"); extra.append(el("div", "q", "Ghi chú (tuỳ chọn)"));
+  const right = el("div", "");
+  const ta = el("textarea", "note"); ta.value = r.note || ""; ta.placeholder = "vd. host thử trên camera nhưng chữ không ghi lại";
+  ta.onchange = () => save(it.id, { ...(ratings[it.id] || {}), note: ta.value.trim() });
+  const un = el("button", "chip", "không chắc"); un.type = "button"; un.setAttribute("aria-pressed", r.unsure ? "true" : "false");
+  un.onclick = () => save(it.id, { ...(ratings[it.id] || {}), unsure: !r.unsure });
+  right.append(ta, un); extra.append(right); c.append(extra);
+  $("prev").disabled = cur === 0;
+  $("next").textContent = cur === ITEMS.length - 1 ? "Về clip đầu" : "Clip sau →";
+}
+function renderDots() {
+  const box = $("dots"); box.textContent = "";
+  ITEMS.forEach((it, i) => { const b = el("button", "dot " + state(it) + (i === cur ? " cur" : ""), String(i + 1)); b.type = "button"; b.onclick = () => { cur = i; render(); }; box.append(b); });
+  $("progress").textContent = `${doneCount()}/${ITEMS.length} clip`;
+  $("allDone").hidden = doneCount() < ITEMS.length;
+}
+function render() { renderCard(); renderDots(); lsPut(PAGE + "_cur", String(cur)); }
+
+function payload() {
+  const clean = {};
+  for (const it of ITEMS) { const r = ratings[it.id]; if (r && Object.keys(r).length) clean[it.id] = r; }
+  return JSON.stringify({ page: PAGE, rater: $("rater").value.trim() || "(chưa ghi tên)", at: new Date().toISOString(),
+                          rated: doneCount(), total: ITEMS.length, ratings: clean }, null, 1);
+}
+function note(t, warn) { const c = $("copied"); c.textContent = t; c.classList.toggle("warn", !!warn); }
+$("copy").onclick = async () => {
+  const text = payload();
+  try { await navigator.clipboard.writeText(text); note(`Đã copy ${doneCount()}/${ITEMS.length} clip`); $("dump").hidden = true; }
+  catch { const d = $("dump"); d.value = text; d.hidden = false; d.focus(); d.select(); let ok = false; try { ok = document.execCommand("copy"); } catch {}
+    note(ok ? `Đã copy ${doneCount()}/${ITEMS.length} clip` : "Trình duyệt chặn copy: bấm vào ô dưới, Ctrl+A, Ctrl+C", !ok); }
+};
+$("download").onclick = () => {
+  const who = ($("rater").value.trim() || "nguoi_cham").replace(/[^\w-]+/g, "_");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([payload()], { type: "application/json" }));
+  a.download = `cham_clip_ratings_${who}.json`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("prev").onclick = () => { if (cur > 0) { cur--; render(); window.scrollTo({ top: 0 }); } };
+$("next").onclick = () => { cur = cur === ITEMS.length - 1 ? 0 : cur + 1; render(); window.scrollTo({ top: 0 }); };
+document.addEventListener("keydown", (e) => { if (e.target.closest("input,textarea")) return; if (e.key === "ArrowRight") $("next").click(); if (e.key === "ArrowLeft") $("prev").click(); });
+render();
+</script>
+</body>
+</html>
