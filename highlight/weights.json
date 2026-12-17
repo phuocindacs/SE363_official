@@ -1,0 +1,11 @@
+{
+ "demo": 4,
+ "benefit": 1.0,
+ "price": 20.0,
+ "cmt": 0,
+ "start": 10.0,
+ "early": 0.1,
+ "filler": 20,
+ "cut_price": 0,
+ "length": 0.1
+}

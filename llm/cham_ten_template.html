@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chấm tên món</title>
+<!-- Sinh từ llm/cham_ten_template.html bằng `python llm/cham_tay.py trang`; đừng sửa tay file đã sinh. -->
+<!-- Bản 2 (24/11): hiện cả hãng máy ghi, chấm 4 tiêu chí như giám khảo j2, trang tự ra Đúng / Gần đúng / Sai;
+     thêm câu "tên nào dùng tốt nhất" cho mỗi món. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --ink: #1d2128; --muted: #646b76; --line: #dcdad3;
+  --accent: #2f5d8a; --ok: #1f7a4d; --ok-bg: #e3f2ea; --near: #9a6700; --near-bg: #fbf0d4;
+  --bad: #b3261e; --bad-bg: #fbe4e2; --chip: #eeece6;
+  --f-ui: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif; --f-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15181d; --panel: #1d2128; --ink: #e8e9ec; --muted: #9aa1ac; --line: #323843;
+  --accent: #8ab4e0; --ok: #6fcf9c; --ok-bg: #173527; --near: #e6b450; --near-bg: #3a2f14;
+  --bad: #f0857d; --bad-bg: #3d1d1b; --chip: #272c35; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #15181d; --panel: #1d2128; --ink: #e8e9ec; --muted: #9aa1ac; --line: #323843;
+  --accent: #8ab4e0; --ok: #6fcf9c; --ok-bg: #173527; --near: #e6b450; --near-bg: #3a2f14;
+  --bad: #f0857d; --bad-bg: #3d1d1b; --chip: #272c35; color-scheme: dark }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--muted); margin: 2px 0 0; font-size: 14px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; }
+.progress { font-family: var(--f-mono); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.status { font-size: 13px; color: var(--muted); }
+.status.warn { color: var(--near); }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.who input { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
+  color: var(--ink); min-width: 0; width: 200px; }
+details.rules { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+details.rules summary { cursor: pointer; font-weight: 600; }
+details.rules ol, details.rules ul { margin: 8px 0 2px; padding-left: 20px; display: grid; gap: 6px; }
+details.rules p { margin: 10px 0 0; }
+.dots { display: flex; flex-wrap: wrap; gap: 6px; }
+.dot { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+  font: 600 11px var(--f-mono); cursor: pointer; }
+.dot.done { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.dot.part { background: var(--near-bg); color: var(--near); border-color: transparent; }
+.dot.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gold { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 6px; }
+.eyebrow { font: 600 11px var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.gold-name { font-size: 19px; font-weight: 700; text-wrap: balance; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 14px; }
+.meta b { color: var(--ink); font-weight: 600; }
+.note { font-size: 13px; color: var(--muted); }
+.opts { display: grid; gap: 10px; }
+.opt { background: var(--panel); border: 1px solid var(--line); border-left-width: 4px; border-radius: 10px; padding: 12px 14px;
+  display: grid; gap: 10px; }
+.opt[data-label="dung"] { border-left-color: var(--ok); }
+.opt[data-label="gan_dung"] { border-left-color: var(--near); }
+.opt[data-label="sai"] { border-left-color: var(--bad); }
+.opt-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.opt-name { font-size: 16px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.opt-name .tag { font: 600 12px var(--f-mono); color: var(--muted); margin-right: 8px; }
+.opt-brand { font-size: 14px; color: var(--muted); }
+.opt-brand b { color: var(--ink); font-weight: 600; }
+.crits { display: grid; gap: 8px; }
+.crit { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 6px 10px; }
+.crit-name { font-size: 14px; color: var(--muted); }
+.crit-skip { font-size: 13px; color: var(--muted); font-style: italic; }
+@media (max-width: 520px) { .crit { grid-template-columns: 1fr; gap: 4px; } }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+button { font: inherit; }
+.seg { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 4px 12px;
+  cursor: pointer; font-weight: 500; font-size: 14px; }
+.seg[aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.seg[aria-pressed="true"].good { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+.seg[aria-pressed="true"].mid { background: var(--near-bg); color: var(--near); border-color: var(--near); }
+.seg[aria-pressed="true"].bad { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+.auto { font-size: 12px; color: var(--muted); }
+.result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.pill { border-radius: 999px; padding: 2px 12px; font-weight: 700; font-size: 14px; background: var(--chip); color: var(--muted); }
+.pill.dung { background: var(--ok-bg); color: var(--ok); }
+.pill.gan_dung { background: var(--near-bg); color: var(--near); }
+.pill.sai { background: var(--bad-bg); color: var(--bad); }
+.why { font-size: 13px; color: var(--muted); }
+.chip { border: 1px solid transparent; background: var(--chip); color: var(--muted); border-radius: 999px; padding: 3px 10px;
+  font-size: 13px; cursor: pointer; margin-left: auto; }
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.best { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; }
+.best[hidden] { display: none; }
+.best h2 { font-size: 15px; margin: 0; }
+.best p { margin: 0; font-size: 13px; color: var(--muted); }
+.nav { display: flex; gap: 10px; justify-content: space-between; }
+.navbtn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 8px 16px;
+  cursor: pointer; font-weight: 600; }
+.navbtn.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.navbtn:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.done-box { background: var(--ok-bg); color: var(--ok); border-radius: 8px; padding: 10px 14px; font-weight: 600; }
+.export { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
+.export h2 { font-size: 15px; margin: 0; }
+.export p { margin: 0; font-size: 13px; color: var(--muted); }
+.export textarea { width: 100%; min-height: 120px; font: 12px var(--f-mono); padding: 8px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--bg); color: var(--ink); resize: vertical; }
+.export textarea[hidden] { display: none; }
+.copied { font-size: 13px; color: var(--ok); font-weight: 600; }
+.copied.warn { color: var(--near); }
+code { font-family: var(--f-mono); font-size: 0.9em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <div>
+      <h1>Chấm tên món</h1>
+      <p class="sub">So tên và hãng máy ghi với thẻ người gán (đã xem video). Nguồn của từng tên được giấu. Bản 2.</p>
+    </div>
+    <div>
+      <div class="progress" id="progress">0/0 tên</div>
+      <div class="status" id="status">Đang kết nối kho lưu…</div>
+    </div>
+  </header>
+
+  <label class="who">Người chấm: <input id="rater" type="text" placeholder="vd. Tan" autocomplete="off"></label>
+
+  <details class="rules" id="rules">
+    <summary>Cách chấm</summary>
+    <p>Mỗi tên chấm 4 tiêu chí. Trang tự ra <b>Đúng / Gần đúng / Sai</b> theo đúng luật giám khảo LLM dùng, nên không phải tự cân nhắc nhãn chung.</p>
+    <ol>
+      <li><b>Loại hàng</b>: cùng loại với món người gán (toner và nước hoa hồng, tã và bỉm là một loại). Chọn Sai thì không cần chấm tiếp.</li>
+      <li><b>Hãng</b>: xét cả tên lẫn dòng "Hãng máy ghi". Lệch chính tả nhỏ (Goby và Gooby) vẫn Đúng; tên hãng méo tới mức không nhận ra là Sai; máy để trống là Thiếu. Người gán không ghi hãng thì trang bỏ qua. Hãng máy ghi trùng hệt hãng người gán thì trang tự chọn Đúng.</li>
+      <li><b>Chi tiết phân biệt</b>: thứ phân biệt món này với món khác cùng loại trong shop (vitamin K hay C, dê hay bò, combo số 28, dung tích khi shop bán nhiều cỡ).
+        <ul>
+          <li>Đúng: có và khớp. Thiếu một phần mà vẫn đủ phân biệt với món khác thì vẫn Đúng.</li>
+          <li>Sai: ghi chi tiết khác (vitamin C thay vì K).</li>
+          <li>Thiếu: không ghi chi tiết đó.</li>
+          <li>Không có: tên người gán không có chi tiết phân biệt nào.</li>
+          <li>Mô tả thêm (công dụng, "cho da mụn", "cho bé", mã số) không cộng, không trừ.</li>
+        </ul>
+      </li>
+      <li><b>Cùng món</b>: đọc tên và hãng máy ghi, shop có biết đó là đúng món này trong giỏ không.</li>
+    </ol>
+    <p>Luật ra kết quả: sai loại hàng → <b>Sai</b>. Cùng món, hãng và chi tiết đều Đúng (hoặc bỏ qua / Không có) → <b>Đúng</b>. Còn lại → <b>Gần đúng</b>.</p>
+    <p>Tên dài hơn, chi tiết hơn không được thêm điểm ở 4 tiêu chí. Thấy tên nào dùng tốt hơn thì chọn ở ô <b>Tên nào dùng tốt nhất</b> cuối mỗi món (không bắt buộc).</p>
+    <p>Ghi chú trong ngoặc của người gán (mã số, comment) chỉ để hiểu, máy không cần ghi. Chấm độc lập: đừng xem kết quả của người khác hay file <code>cham_ten_map.json</code> trước khi chấm xong.</p>
+  </details>
+
+  <div class="dots" id="dots" aria-label="Danh sách món"></div>
+
+  <section class="gold" id="gold" aria-live="polite"></section>
+  <section class="opts" id="opts"></section>
+  <section class="best" id="best"></section>
+
+  <div class="nav">
+    <button class="navbtn" id="prev" type="button">← Món trước</button>
+    <button class="navbtn primary" id="next" type="button">Món sau →</button>
+  </div>
+  <div class="done-box" id="allDone" hidden>Đã chấm hết. Bấm "Copy kết quả" bên dưới rồi gửi cho nhóm.</div>
+
+  <section class="export">
+    <h2>Kết quả</h2>
+    <p>Chấm dở vẫn copy được. Dán vào một file, vd. <code>data/labels/kiem/cham_ten_ratings_Tan.json</code>, rồi chạy
+      <code>python llm/cham_tay.py tinh &lt;file&gt;</code>. Kết quả cũng tự giữ trong trình duyệt này.</p>
+    <div class="row">
+      <button class="navbtn primary" id="copy" type="button">Copy kết quả</button>
+      <button class="navbtn" id="download" type="button">Tải file .json</button>
+      <span class="copied" id="copied" aria-live="polite"></span>
+    </div>
+    <textarea id="dump" readonly hidden aria-label="Kết quả dạng JSON"></textarea>
+  </section>
+</div>
+
+<script>
+const ITEMS = __ITEMS__;
+const PAGE = "cham_ten_v2";
+// tiêu chí: [khoá, tên hiện, [[giá trị, chữ, màu]...]]; giá trị giống giám khảo j2 (llm/judge.py)
+const CRITS = [
+  ["type", "Loại hàng", [["dung", "Đúng", "good"], ["sai", "Sai", "bad"]]],
+  ["brand", "Hãng", [["dung", "Đúng", "good"], ["sai", "Sai", "bad"], ["thieu", "Thiếu", "mid"]]],
+  ["variant", "Chi tiết phân biệt", [["dung", "Đúng", "good"], ["sai", "Sai", "bad"], ["thieu", "Thiếu", "mid"], ["khong_ap_dung", "Không có", ""]]],
+  ["same_product", "Cùng món", [[true, "Có", "good"], [false, "Không", "bad"]]],
+];
+const LABEL_TXT = { dung: "Đúng", gan_dung: "Gần đúng", sai: "Sai" };
+const ratings = {};           // option id -> {type, brand, variant, same_product, unsure}; "<món>_best" -> {best}
+let cur = 0, coll = null;
+const $ = (id) => document.getElementById(id);
+
+function lsGet(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }
+function lsPut(k, v) { try { localStorage.setItem(k, v); } catch {} }
+try { Object.assign(ratings, JSON.parse(lsGet(PAGE, "{}"))); } catch {}
+{ const c = Number(lsGet(PAGE + "_cur", "0")); if (c >= 0 && c < ITEMS.length) cur = c; }
+$("rater").value = lsGet("cham_ten_rater", "");
+$("rater").addEventListener("input", () => lsPut("cham_ten_rater", $("rater").value.trim()));
+if (lsGet(PAGE + "_seen", "") !== "1") { $("rules").open = true; lsPut(PAGE + "_seen", "1"); }
+
+const fold = (s) => (s || "").toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+const brandAuto = (it, o) => !!it.gold_brand && !!o.brand && fold(it.gold_brand) === fold(o.brand);
+
+// các tiêu chí đang có hiệu lực (kể cả tự chọn), theo đúng luật name_rule của llm/judge.py
+function effective(it, o) {
+  const r = ratings[o.id] || {};
+  const brand = !it.gold_brand ? "khong_ap_dung" : (r.brand ?? (brandAuto(it, o) ? "dung" : undefined));
+  return { type: r.type, brand, variant: r.variant, same_product: r.same_product };
+}
+function labelOf(it, o) {
+  const e = effective(it, o);
+  if (!e.type) return null;
+  if (e.type === "sai") return "sai";
+  if (!e.brand || !e.variant || e.same_product === undefined) return null;
+  const ok = (v) => v === "dung" || v === "khong_ap_dung";
+  return e.same_product && ok(e.brand) && ok(e.variant) ? "dung" : "gan_dung";
+}
+function whyOf(it, o) {
+  const e = effective(it, o), lab = labelOf(it, o);
+  if (lab === "sai") return "sai loại hàng";
+  if (lab === "dung") return "";
+  if (lab !== "gan_dung") return "";
+  const bits = [];
+  if (e.same_product === false) bits.push("không chỉ đúng món");
+  if (e.brand === "sai") bits.push("sai hãng"); if (e.brand === "thieu") bits.push("thiếu hãng");
+  if (e.variant === "sai") bits.push("sai chi tiết"); if (e.variant === "thieu") bits.push("thiếu chi tiết");
+  return bits.join(", ");
+}
+
+const allOpts = ITEMS.flatMap((it) => it.options.map((o) => [it, o]));
+const total = allOpts.length;
+const doneCount = () => allOpts.filter(([it, o]) => labelOf(it, o)).length;
+function itemState(it) {
+  const k = it.options.filter((o) => labelOf(it, o)).length;
+  return k === 0 ? "" : k === it.options.length ? "done" : "part";
+}
+
+function renderDots() {
+  const box = $("dots"); box.textContent = "";
+  ITEMS.forEach((it, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "dot " + itemState(it) + (i === cur ? " cur" : "");
+    b.textContent = String(i + 1); b.setAttribute("aria-label", "Món " + (i + 1));
+    b.onclick = () => { cur = i; render(); };
+    box.appendChild(b);
+  });
+  const done = doneCount();
+  $("progress").textContent = `${done}/${total} tên · món ${cur + 1}/${ITEMS.length}`;
+  $("allDone").hidden = done < total;
+}
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function renderItem() {
+  const it = ITEMS[cur];
+  const g = $("gold"); g.textContent = "";
+  const m = el("div", "meta");
+  m.innerHTML = "<span>Hãng người gán: <b></b></span><span>Shop: <b></b></span>";
+  m.querySelectorAll("b")[0].textContent = it.gold_brand || "(không ghi)";
+  m.querySelectorAll("b")[1].textContent = it.shop;
+  g.append(el("div", "eyebrow", `Người gán · món ${cur + 1}`), el("div", "gold-name", it.gold_name), m);
+  if (it.note) g.appendChild(el("div", "note", "Ghi chú: " + it.note));
+
+  const box = $("opts"); box.textContent = "";
+  it.options.forEach((o, i) => {
+    const r = ratings[o.id] || {}, e = effective(it, o), lab = labelOf(it, o);
+    const card = el("div", "opt"); if (lab) card.dataset.label = lab;
+    const head = el("div", "opt-head");
+    const nm = el("div", "opt-name"); nm.append(el("span", "tag", "Tên " + "ABCDEF"[i]), document.createTextNode(o.name || "(máy để trống)"));
+    const br = el("div", "opt-brand"); br.append("Hãng máy ghi: ", el("b", "", o.brand || "(để trống)"));
+    head.append(nm, br);
+    const crits = el("div", "crits");
+    CRITS.forEach(([key, title, vals]) => {
+      const row = el("div", "crit"); row.append(el("div", "crit-name", title));
+      const btns = el("div", "row");
+      if (key !== "type" && e.type === "sai") btns.append(el("span", "crit-skip", "sai loại hàng: không cần chấm"));
+      else if (key === "brand" && !it.gold_brand) btns.append(el("span", "crit-skip", "người gán không ghi hãng: bỏ qua"));
+      else {
+        vals.forEach(([v, txt, tone]) => {
+          const b = el("button", "seg " + tone, txt); b.type = "button";
+          b.setAttribute("aria-pressed", e[key] === v ? "true" : "false");
+          b.onclick = () => setCrit(o.id, key, v);
+          btns.appendChild(b);
+        });
+        if (key === "brand" && r.brand === undefined && brandAuto(it, o)) btns.append(el("span", "auto", "tự chọn vì trùng hãng người gán"));
+      }
+      row.append(btns); crits.append(row);
+    });
+    const res = el("div", "result");
+    res.append(el("span", "pill " + (lab || ""), lab ? "→ " + LABEL_TXT[lab] : "chưa đủ tiêu chí"));
+    const w = whyOf(it, o); if (w) res.append(el("span", "why", w));
+    const un = el("button", "chip", "không chắc"); un.type = "button";
+    un.setAttribute("aria-pressed", r.unsure ? "true" : "false");
+    un.onclick = () => { const x = ratings[o.id] || {}; save(o.id, { ...x, unsure: !x.unsure }); };
+    res.append(un);
+    card.append(head, crits, res);
+    box.appendChild(card);
+  });
+
+  const best = $("best"); best.textContent = "";
+  best.hidden = it.options.length < 2;
+  if (it.options.length >= 2) {
+    const bid = it.id + "_best", pick = ratings[bid]?.best;
+    best.append(el("h2", "", "Tên nào dùng tốt nhất?"),
+                el("p", "", "Không bắt buộc. Chọn tên bạn muốn shop thấy nhất (rõ món, đủ chi tiết, không thừa), hay Ngang nhau."));
+    const row = el("div", "row");
+    [...it.options.map((o, i) => [o.id, "Tên " + "ABCDEF"[i]]), ["ngang", "Ngang nhau"]].forEach(([v, txt]) => {
+      const b = el("button", "seg", txt); b.type = "button";
+      b.setAttribute("aria-pressed", pick === v ? "true" : "false");
+      b.onclick = () => save(bid, pick === v ? {} : { best: v });
+      row.appendChild(b);
+    });
+    best.append(row);
+  }
+  $("prev").disabled = cur === 0;
+  $("next").textContent = cur === ITEMS.length - 1 ? "Về món đầu" : "Món sau →";
+}
+
+function render() { renderItem(); renderDots(); lsPut(PAGE + "_cur", String(cur)); }
+
+function setCrit(id, key, v) {
+  const x = { ...(ratings[id] || {}) };
+  if (x[key] === v) delete x[key]; else x[key] = v;  // bấm lại thì bỏ chọn
+  save(id, x);
+}
+
+const pending = {};
+function save(id, val) {
+  ratings[id] = val; lsPut(PAGE, JSON.stringify(ratings)); render();
+  if (!coll) return;
+  clearTimeout(pending[id]);
+  pending[id] = setTimeout(async () => {
+    try { await coll.doc(id).set({ ...val, at: new Date().toISOString() }); setStatus("Đã lưu vào kho", false); }
+    catch (e) { setStatus("Chưa lưu được lên kho (" + (e?.code || "lỗi") + "), vẫn giữ trên máy này", true); }
+  }, 400);
+}
+
+function setStatus(t, warn) { const s = $("status"); s.textContent = t; s.classList.toggle("warn", !!warn); }
+
+// ----- xuất kết quả -----
+function payload() {
+  const clean = {}, best = {};
+  for (const it of ITEMS) {
+    for (const o of it.options) {
+      const r = ratings[o.id] || {}, e = effective(it, o), lab = labelOf(it, o);
+      if (!r.type && !lab) continue;
+      const crit = e.type === "sai" ? { type: "sai" } : e;  // sai loại hàng: các tiêu chí khác không chấm
+      clean[o.id] = { ...crit, label: lab, unsure: !!r.unsure,
+                      brand_auto: e.type !== "sai" && r.brand === undefined && brandAuto(it, o) };
+    }
+    const b = ratings[it.id + "_best"]?.best; if (b) best[it.id] = b;
+  }
+  return JSON.stringify({ page: PAGE, rater: $("rater").value.trim() || "(chưa ghi tên)", at: new Date().toISOString(),
+                          rated: Object.values(clean).filter((r) => r.label).length, total, ratings: clean, best }, null, 1);
+}
+function note(t, warn) { const c = $("copied"); c.textContent = t; c.classList.toggle("warn", !!warn); }
+$("copy").onclick = async () => {
+  const text = payload();
+  try { await navigator.clipboard.writeText(text); note(`Đã copy ${doneCount()}/${total} tên`, false); $("dump").hidden = true; }
+  catch {
+    const d = $("dump"); d.value = text; d.hidden = false; d.focus(); d.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch {}
+    note(ok ? `Đã copy ${doneCount()}/${total} tên` : "Trình duyệt chặn copy: bấm vào ô dưới, Ctrl+A, Ctrl+C", !ok);
+  }
+};
+if (window.claude) $("download").hidden = true;  // trang trên claude.ai không cho tải file: chỉ copy
+$("download").onclick = () => {
+  const who = ($("rater").value.trim() || "nguoi_cham").replace(/[^\w-]+/g, "_");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([payload()], { type: "application/json" }));
+  a.download = `cham_ten_ratings_${who}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$("prev").onclick = () => { if (cur > 0) { cur--; render(); window.scrollTo({ top: 0 }); } };
+$("next").onclick = () => { cur = cur === ITEMS.length - 1 ? 0 : cur + 1; render(); window.scrollTo({ top: 0 }); };
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input,textarea")) return;
+  if (e.key === "ArrowRight") $("next").click();
+  if (e.key === "ArrowLeft") $("prev").click();
+});
+
+render();
+
+// Trên claude.ai có kho lưu chung (bộ sưu tập riêng cho bản 2); mở file trên máy thì chỉ giữ trong trình duyệt.
+(async () => {
+  const use = window.claude?.use;
+  if (!use) { setStatus("Lưu trong trình duyệt này; bấm Copy kết quả khi xong", false); return; }
+  const timer = setTimeout(() => setStatus("Không kết nối được kho lưu: kết quả chỉ giữ trên máy này", true), 10000);
+  let db = null; try { db = await use("db"); } catch {}
+  if (!db) { clearTimeout(timer); setStatus("Không có kho lưu ở đây: kết quả chỉ giữ trên máy này", true); return; }
+  coll = db.collection("ratings_v2");
+  try {
+    const snap = await coll.get();
+    clearTimeout(timer);
+    snap.docs.forEach((d) => { const { at, ...v } = d.data() || {}; if (!ratings[d.id]) ratings[d.id] = v; });
+    const onServer = new Set(snap.docs.map((d) => d.id));
+    for (const [id, v] of Object.entries(ratings)) if (!onServer.has(id)) await coll.doc(id).set({ ...v, at: new Date().toISOString() });
+    lsPut(PAGE, JSON.stringify(ratings)); render();
+    setStatus("Đã kết nối kho lưu", false);
+  } catch (e) {
+    clearTimeout(timer);
+    setStatus("Không đọc được kho lưu (" + (e?.code || "lỗi") + "): kết quả chỉ giữ trên máy này", true);
+    coll = null;
+  }
+})();
+</script>
+</body>
+</html>
