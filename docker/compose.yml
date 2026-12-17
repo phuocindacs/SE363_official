@@ -83,7 +83,7 @@ services:
       - "${SPARK_UI_PORT:-4040}:4040"
     environment:
       # Spark Python workers do not see sys.path edits made in the driver, so list the repo module dirs here
-      PYTHONPATH: /app/src:/app/src/stream:/app/src/model:/app/src/llm:/app/src/highlight:/app/src/label:/app/src/pipeline:/app/src/collect:/app/src/asr:/app/src/video
+      PYTHONPATH: /app/src:/app/src/stream:/app/src/model:/app/src/llm:/app/src/highlight:/app/src/pipeline:/app/src/collect:/app/src/asr:/app/src/video
       KAFKA_BOOTSTRAP: kafka:29092
       POSTGRES_DSN: postgresql://liveclip:liveclip@postgres:5432/liveclip
       LIVECLIP_DATA: /app/data
