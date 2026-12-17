@@ -1,2 +1,12 @@
 TikTokLive==7.0.1
 imageio-ffmpeg>=0.5
+openpyxl>=3.1
+pillow>=10.4
+underthesea==9.5.0
+kaggle==2.2.5
+# ASR Gipformer trên CPU (asr/gipformer_vad.py, 21/11)
+sherpa-onnx==2.0.2
+soundfile
+huggingface_hub
+# PhoBERT + LightGBM cho pha (model/stack.py, 25/11)
+lightgbm==4.7.0
