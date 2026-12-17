@@ -51,7 +51,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(ROOT / "label"))
 
 OUT = ROOT / "data" / "reseg"
 VERSION = "2026-11-06d"  # notebook Kaggle kiểm tra đúng bản này (Kaggle Dataset không tự lên version mới). Sửa code thì đổi
