@@ -163,3 +163,69 @@ uv pip install --python .venv/Scripts/python.exe torch transformers==5.21.0 hugg
 ```bash
 .venv/Scripts/python asr/resegment.py corpus --push gdrive:LiveClip/raw
 ```
+
+## Chạy demo (trang phòng live)
+
+Pipeline online (Kafka, 4 job Spark, Postgres, API + trang web, Airflow) chạy trong Docker trên một máy. Cấu trúc, số đo và cách hoạt động ở [stream/README.md](stream/README.md).
+
+### 1. Chuẩn bị (một lần)
+
+- **Docker Desktop**, cấp cho Docker khoảng 12 GB RAM. Máy 24 GB chạy được nhưng sát giới hạn: tắt bớt trình duyệt và ứng dụng nặng trước khi demo.
+- **Image dựng sẵn**: tải 3 file từ [LiveClip/docker](https://drive.google.com/drive/folders/1EFXkw9LvGnU9dOSQUiJ192-rThQ967_o) vào `data/.cache/docker_images/` rồi nạp. Hoặc tự build bằng `docker compose -f docker/compose.yml build` (khoảng 25 phút).
+
+```bash
+docker load -i data/.cache/docker_images/liveclip-spark-20261127.tar.gz
+```
+
+```bash
+docker load -i data/.cache/docker_images/liveclip-app-20261128.tar.gz
+```
+
+```bash
+docker load -i data/.cache/docker_images/liveclip-airflow-20261208.tar.gz
+```
+
+- **Trọng số PhoBERT** (1,3 GB, không có trên git): tải thư mục `phase_runs/20261125_0105` từ [LiveClip/models](https://drive.google.com/drive/folders/1orD6KzxU88it5tLU2souzUdZR5vgrEvR) về `data/phase_runs/20261125_0105`.
+- **Cấu hình**: chép `docker/.env.example` thành `docker/.env`, trùng cổng thì đổi trong file này.
+- **Khoá gọi LLM** (ngoài git): đặt token API Kaggle vào `data/.secrets/kaggle_N_token.txt` (N = 2–6), rồi sửa `LIVECLIP_SEG_PROVIDER`, `LIVECLIP_CARD_PROVIDER`, `LIVECLIP_CLIP_PROVIDER` thành `kaggleN` cùng số. Giá trị mặc định `kaggle` không có token để tự làm mới khoá.
+- **Khoá khác** (gửi riêng trong nhóm, không lên git): `data/.secrets/rclone.conf` để đọc, ghi Drive; `LIVECLIP_SALT` trong `docker/.env` để mở phòng từ link TikTok live.
+
+`data/` phải là thư mục thật trong repo. Junction hoặc symlink trỏ sang nơi khác sẽ thành link hỏng trong container.
+
+### 2. Bật
+
+```bash
+docker compose -f docker/compose.yml up -d kafka kafka-ui postgres spark export api airflow
+```
+
+Đợi tới khi Spark in đủ 4 dòng `Started` (J1–J4):
+
+```bash
+docker logs liveclip-spark
+```
+
+### 3. Dùng
+
+Mở http://localhost:8700, bấm **Mở phòng** rồi chọn một trong ba:
+
+- **Link TikTok live**: dán link phòng live hoặc tên kênh, chọn thời gian theo dõi.
+- **Video có sẵn trên máy**: phiên đã có trong `data/`, phát ở tốc độ ×1 hoặc ×5, chọn từ phút đến phút.
+- **Tải video lên**: file mp4, link mp4/m3u8, hoặc link Google Drive đã bật chia sẻ cho bất kỳ ai có đường liên kết.
+
+Phòng mới hiện video, comment, lời host tô màu theo pha, món, thẻ món và clip. Khi phòng kết thúc, Airflow tự làm báo cáo (đặt `LIVECLIP_AUTO_PUSH_DRIVE=1` để đẩy cả lên Drive). Nút **Tải báo cáo (Excel)** và **Bản in** nằm ở cột "Món và clip".
+
+Trang phụ: Kafka UI http://localhost:8088, Spark UI http://localhost:4040, Airflow http://localhost:8081 (mật khẩu `admin`: `docker exec liveclip-airflow cat /opt/airflow/standalone_admin_password.txt`).
+
+### 4. Tắt và chạy lại
+
+```bash
+docker compose -f docker/compose.yml stop
+```
+
+Kafka không lưu dữ liệu ra ổ đĩa, nên sau khi tạo lại container thì checkpoint của Spark không còn khớp. Lệnh dưới dọn để chạy lại từ đầu: **xoá checkpoint, topic và các bảng kết quả trong Postgres**, giữ cache LLM.
+
+```bash
+bash stream/reset.sh
+```
+
+Khởi động lại `api` sẽ tắt các phòng đang chạy. Mỗi giờ live tốn khoảng 0,4 USD gọi LLM.
