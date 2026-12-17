@@ -68,19 +68,15 @@ def test_j4_prettyskin_minute_counts() -> None:
 
 
 def test_airflow_dags_syntax() -> None:
-    """Parse the Airflow DAG files (AST check, no Airflow install required on Windows host). 8/12: 2 DAGs left
-    (offline_ingest, offline_eval_llm removed); rendering and script arguments are checked by airflow/test_dags.py."""
-    # 11/12: offline_train_phase moved to airflow/phu_luc (not loaded by Airflow)
+    """Parse the Airflow DAG file (AST check, no Airflow install required on Windows host);
+    rendering and script arguments are checked by airflow/test_dags.py."""
     dags_dir = ROOT / "airflow" / "dags"
     found = {p.name for p in dags_dir.glob("*.py")}
     assert found == {"online_session.py"}, f"DAG files: {found}"
-    expected = [dags_dir / "online_session.py", ROOT / "airflow" / "phu_luc" / "offline_train_phase.py"]
-    for path in expected:
-        name = path.name
-        src = path.read_text(encoding="utf-8")
-        ast.parse(src, filename=name)
-        assert "BashOperator" in src and "DAG(" in src
-    print(f"  [PASS] M5 Airflow DAG syntax verified ({len(expected)} DAGs)")
+    src = (dags_dir / "online_session.py").read_text(encoding="utf-8")
+    ast.parse(src, filename="online_session.py")
+    assert "BashOperator" in src and "DAG(" in src
+    print("  [PASS] M5 Airflow DAG syntax verified (online_session)")
 
 
 if __name__ == "__main__":
