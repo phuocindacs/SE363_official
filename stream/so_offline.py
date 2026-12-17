@@ -124,14 +124,17 @@ def main() -> None:
     out += ["## Thẻ món và clip (J3)", "",
             "| món stream | món offline | tên stream | tên offline | giá stream / offline | clip stream / offline | "
             "clip trùng (±%gs) |" % a.tol, "|---|---|---|---|---|---|---|"]
-    tot_match = tot_st = tot_off = 0
+    tot_match = tot_st = 0
+    # 17/12: offline total counts each offline clip once. Summing per stream row counted an offline product twice when
+    # the stream split it into two (prettyskin_0922 27/11 reported offline 102; clips.csv has 87).
+    tot_off = sum(len(v) for v in off_clips.values())
     for p in sorted(st["prods"]):
         oc = off_code.get(best.get(p)) if best.get(p) is not None else ""
         orow = off_rows.get(oc, {})
         card = st["cards"].get(p, {})
         sc, ocl = st_clips.get(p, []), off_clips.get(oc, [])
         match = sum(1 for s, e, _ in sc if any(abs(s - s2) <= a.tol and abs(e - e2) <= a.tol for s2, e2, _ in ocl))
-        tot_match, tot_st, tot_off = tot_match + match, tot_st + len(sc), tot_off + len(ocl)
+        tot_match, tot_st = tot_match + match, tot_st + len(sc)
         price_st = card.get("sale_price")
         out.append(f"| {p} | {oc or '-'} | {(card.get('name') or '')[:50]} | {(orow.get('tên') or '')[:50]} | "
                    f"{price_st if price_st is not None else ''} / {orow.get('giá bán', '')} | {len(sc)} / {len(ocl)} | "
