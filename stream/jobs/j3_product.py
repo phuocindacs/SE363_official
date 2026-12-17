@@ -1,0 +1,522 @@
+"""Spark Structured Streaming Job J3: closed product -> LightGBM phase refinement, card, judged clips.
+
+Reads `live.products` (`close`, `final`) from Kafka. For each `(stream_id, product, version)`:
+  1. Loads sentences, PhoBERT probs, comments, shop_events, viewers from Postgres.
+  2. Refines 3-group phase probabilities via LightGBM (`model/stack.py`, `model/stack_g3.*`)
+     and updates `sentences.phase_final`.
+  3. Extracts product card via `llm/card.py` through `llm_gate` (model/prompt from `model_registry`).
+  4. Generates candidate 30-90s clips via `highlight/chon_hl.py` (`top_clips(..., 99, 0.3)`).
+  5. Judges candidate clips via `highlight/cham_clip.py` (`clip_j2`, `thinking=minimal`) through `llm_gate`.
+  6. Selects shop clips via `chon_hl.shop_clips` and assembles results via `pipeline/product_result.build_product`.
+  7. Persists `cards` and `clips` in Postgres, supersedes older versions, and emits `live.clips` to Kafka.
+
+Run inside Spark container:
+    spark-submit --packages org.apache.spark:spark-sql-kafka-0-10_2.13:3.5.4 /app/src/stream/jobs/j3_product.py
+"""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "stream"))
+import common  # noqa: E402
+import llm_gate  # noqa: E402
+
+common.ensure_repo_paths()
+import card  # noqa: E402
+import cham_clip  # noqa: E402
+import chon_hl  # noqa: E402
+import llm_hl  # noqa: E402
+import product_result  # noqa: E402
+import providers  # noqa: E402
+import stack  # noqa: E402
+
+# Process-wide singletons
+_LGB_MODEL = None
+_WEIGHTS = None
+_GATE: llm_gate.LLMGate | None = None
+
+
+def _ensure_g3() -> dict:
+    global _WEIGHTS
+    if not chon_hl.GROUP_MAP:
+        chon_hl.use_groups("3")
+    if _WEIGHTS is None:
+        _WEIGHTS = chon_hl.load_weights()
+    return _WEIGHTS
+
+
+def get_lgb_model():
+    global _LGB_MODEL
+    if _LGB_MODEL is None:
+        reg = common.get_active_model("lightgbm", "stack_g3")
+        p = Path(reg.get("path") or "model/stack_g3.json")
+        if not p.is_absolute():
+            p = ROOT / p
+        _LGB_MODEL = stack.load_model(p)
+        print(f"[J3] Loaded LightGBM model from {p}", flush=True)
+    return _LGB_MODEL
+
+
+def get_gate(dsn: str | None = None, cache_dir: Path | None = None) -> llm_gate.LLMGate:
+    global _GATE
+    if _GATE is None:
+        _GATE = llm_gate.LLMGate(max_concurrent=16, timeout_s=60, dsn=dsn, cache_dir=cache_dir)
+    return _GATE
+
+
+def _card_args(cfg: dict[str, Any]) -> argparse.Namespace:
+    prov = cfg.get("provider") or "kaggle"
+    model = cfg.get("model") or "google/gemini-3-flash-preview"
+    ns = argparse.Namespace(
+        provider=prov, model=model, thinking="default", json="auto",
+        temperature=None, top_p=None, top_k=None, base_url=None, key_file=None,
+        workers=4, max_tokens=int(cfg.get("max_tokens") or 32768),
+    )
+    providers.resolve(ns)
+    return ns
+
+
+def _clip_args(cfg: dict[str, Any]) -> argparse.Namespace:
+    prov = cfg.get("provider") or "kaggle"
+    model = cfg.get("model") or cham_clip.MODEL
+    la = llm_hl.llm_args(prov, model, workers=4)
+    la.thinking = cfg.get("thinking") or cham_clip.THINKING
+    return la
+
+
+def _pin_times_from_events(shop_events: list[dict]) -> list[float]:
+    """Compute pin change timestamps from raw shop_events (mirrors tien_ich.pin_changes_g)."""
+    out, last = [], None
+    for ev in sorted(shop_events, key=lambda r: float(r.get("t", 0.0))):
+        pid = ev.get("pop_product_id")
+        if pid is None:
+            continue
+        pid_s = str(pid)
+        if pid_s != last:
+            last = pid_s
+            out.append(float(ev["t"]))
+    return out
+
+
+def refine_phase_lgb(lgb_model, utts: list[dict], texts: dict[str, str],
+                     pb_probs: dict[str, list[float]], lab: list,
+                     sid: str, comments_tv: list[tuple[float, str]],
+                     pin_times: list[float]) -> tuple[list[list[float]], dict[str, tuple[str, list[float]]]]:
+    """Run LightGBM stacking over sentences that have PhoBERT probs, using in-memory signals."""
+    import numpy as np
+
+    _ensure_g3()
+    booster, meta = lgb_model
+    phases = meta.get("phases") or common.phase_labels_g3()
+    sg = stack.seg_info(utts, lab)
+    rs, idx_with_pb = [], []
+    for i, u in enumerate(utts):
+        uid = f"{sid}/{u['utt_id']}"
+        if uid in pb_probs:
+            rs.append({
+                "id": uid, "utt_id": u["utt_id"],
+                "start": float(u["start"]), "end": float(u["end"]),
+                "text": stack.phase.clean_text(texts.get(u["utt_id"], "")),
+            })
+            idx_with_pb.append(i)
+    uniform = [1.0 / len(phases)] * len(phases)
+    probs_out = [pb_probs.get(f"{sid}/{u['utt_id']}", uniform) for u in utts]
+    updated: dict[str, tuple[str, list[float]]] = {}
+    if rs:
+        feats = stack.unit_features(rs, pb_probs, comments_tv, pin_times, sg)
+        x = np.array([[f[c] for c in meta["features"]] for f in feats], dtype=float)
+        preds = booster.predict(x).tolist()
+        for i, r, pr in zip(idx_with_pb, rs, preds):
+            probs_out[i] = pr
+            lbl = phases[max(range(len(pr)), key=pr.__getitem__)]
+            updated[r["utt_id"]] = (lbl, [round(float(v), 5) for v in pr])
+    return probs_out, updated
+
+
+def process_product_event(
+    ev: dict[str, Any],
+    ctx: dict[str, Any],
+    *,
+    lgb_model=None,
+    gate: llm_gate.LLMGate | None = None,
+    card_cfg: dict[str, Any] | None = None,
+    clip_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Process one `close` or `final` product event and return card, clips, phase updates, and Kafka messages.
+
+    `ctx` carries session data loaded from Postgres (or fixtures in tests):
+        utts:         list[{utt_id, start, end}] sorted by start
+        text:         dict[utt_id -> str]
+        pb_probs:     dict["<sid>/<utt_id>" -> [p0, p1, p2]]
+        prod_labels:  list[str|None] per utt (current product code like "m01" or None)
+        comments_tv:  list[(t, text)] sorted by t
+        pin_times:    list[float] sorted by t
+        viewers:      list[(t, viewers_int)] sorted by t
+        shop:         str
+    """
+    w = _ensure_g3()
+    sid = ev["stream_id"]
+    pcode = ev["product"]
+    version = int(ev.get("version") or 1)
+    utts = ctx["utts"]
+    texts = ctx["text"]
+    uid_to_idx = {u["utt_id"]: i for i, u in enumerate(utts)}
+
+    # Build contiguous sentence-index segments for this product
+    segs: list[tuple[int, int]] = []
+    for a_id, b_id in ev.get("segments") or []:
+        if a_id in uid_to_idx and b_id in uid_to_idx and uid_to_idx[a_id] <= uid_to_idx[b_id]:
+            segs.append((uid_to_idx[a_id], uid_to_idx[b_id]))
+    if not segs:
+        return {"stream_id": sid, "product": pcode, "version": version, "card": {}, "clips": [], "clip_msgs": [],
+                "phase_updates": {}}
+
+    # Ensure current product's segments are reflected in `lab` for LightGBM feature F
+    lab = list(ctx.get("prod_labels") or [None] * len(utts))
+    for a_i, b_i in segs:
+        for i in range(a_i, b_i + 1):
+            lab[i] = pcode
+
+    # Step 1: LightGBM phase refinement
+    if lgb_model is not None:
+        probs, phase_updates = refine_phase_lgb(
+            lgb_model, utts, texts, ctx["pb_probs"], lab, sid,
+            ctx.get("comments_tv") or [], ctx.get("pin_times") or [],
+        )
+    else:
+        phases = common.phase_labels_g3()
+        uniform = [1.0 / len(phases)] * len(phases)
+        probs = [ctx["pb_probs"].get(f"{sid}/{u['utt_id']}", uniform) for u in utts]
+        phase_updates = {}
+
+    u = {
+        "unit": f"{sid}__{int(utts[0]['start'])}-{int(utts[-1]['end'])}",
+        "stream_id": sid,
+        "shop": ctx.get("shop") or common.resolve_shop(sid),
+        "utts": utts,
+        "text": texts,
+        "doc": {"window": [utts[0]["start"], utts[-1]["end"]], "products": []},
+    }
+
+    # Parse 0-based product index `k` from code like "m03" -> 2
+    try:
+        k_idx = max(0, int(pcode.lstrip("mM")) - 1)
+    except ValueError:
+        k_idx = 0
+
+    # Step 2: Product card extraction via LLM
+    c_cfg = card_cfg or common.get_active_model("prompt", "card")["params"]
+    prompt_ver = c_cfg.get("prompt") or "v4"
+    card.PROMPT_VERSION = prompt_ver
+    card.SYSTEM = card.PROMPTS[prompt_ver]
+    ca = _card_args(c_cfg)
+
+    line_utts = [i for a_i, b_i in segs for i in range(a_i, b_i + 1)]
+    prod_lines = [f"[{card.mmss(utts[i]['start'])}] {texts.get(utts[i]['utt_id'], '')}" for i in line_utts]
+    item = {"key": pcode, "stream_id": sid, "unit": u["unit"], "side": "online",
+            "shop": u["shop"], "lines": prod_lines}
+    card_body = card.body_for(item, ca)
+    card_info: dict[str, Any] = {}
+    if gate is not None:
+        try:
+            resp = gate.call(ca, None, card_body, job="card", stream_id=sid)
+            content = resp["choices"][0]["message"].get("content", "")
+            parsed = card.parse_card(content)
+            card_info = {} if "raw" in parsed else parsed
+        except Exception as ex:  # noqa: BLE001
+            print(f"[J3] card error {sid} {pcode}: {ex}", flush=True)
+    # harness layers 2 and 3 (code only): price quote really in the host's words, a source sentence for each claim
+    card_info = product_result.check_card(card_info, prod_lines, [utts[i]["start"] for i in line_utts])
+
+    # Step 3: Candidate clips
+    cmts_t = [t for t, _ in (ctx.get("comments_tv") or [])]
+    cands = chon_hl.top_clips(utts, probs, cmts_t, segs, w, 99, 0.3)
+
+    # Step 4: LLM clip judging (clip_j2, thinking=minimal)
+    j_cfg = clip_cfg or common.get_active_model("prompt", "clip_judge")["params"]
+    cham_clip.PROMPT_VERSION = j_cfg.get("prompt") or "clip_j2"
+    cham_clip.THINKING = j_cfg.get("thinking") or "minimal"
+    la = _clip_args(j_cfg)
+    judge_name = ev.get("name") or card_info.get("name") or ""
+    judged: dict[str, dict] = {}
+    if gate is not None and cands:
+        def _judge_one(pair: tuple[int, int]):
+            a_, b_ = pair
+            cid = f"m{k_idx + 1:02d}__{a_}-{b_}"
+            prompt_txt = cham_clip.clip_prompt(u, {"a": a_, "b": b_, "name": judge_name})
+            body = providers.make_body(la, [{"role": "user", "content": prompt_txt}], max_tokens=8192)
+            resp = gate.call(la, None, body, job="clip_judge", stream_id=sid)
+            content = ((((resp or {}).get("choices") or [{}])[0].get("message")) or {}).get("content") or ""
+            ans = llm_hl.parse(content)
+            sc = cham_clip.derive_j2(ans, u, {"a": a_, "b": b_}) if "raw" not in ans else {}
+            return cid, sc
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(cands))) as pool:
+            for fut in concurrent.futures.as_completed([pool.submit(_judge_one, p) for p in cands]):
+                try:
+                    cid, sc = fut.result()
+                    if sc:
+                        judged[cid] = sc
+                except Exception as ex:  # noqa: BLE001
+                    print(f"[J3] clip judge error {sid} {pcode}: {ex}", flush=True)
+
+    # Step 5 & 6: Shop clip selection & build_product
+    viewers = ctx.get("viewers") or []
+    built = product_result.build_product(
+        u, k_idx, segs, probs, cmts_t, card_info, judged, w, viewers,
+        product_name=ev.get("name") or "", g3=True, clips_mode="judged", hl_mode="formula",
+    )
+
+    clip_msgs = []
+    for seq_i, cm in enumerate(built["clip_meta"], 1):
+        clip_msgs.append(common.make_envelope(sid, cm["end"], seq_i, {
+            "product": pcode,
+            "version": version,
+            "clip_id": cm["clip_id"],
+            "start": round(float(cm["start"]), 3),
+            "end": round(float(cm["end"]), 3),
+            "status": cm["status"],
+            "rank": cm["rank"],
+            "seg_no": cm["seg_no"],
+            "intro": cm["intro"],
+            "deal": cm["deal"],
+            "scores": cm["scores"],
+            "why": cm["why"],
+        }))
+
+    return {
+        "stream_id": sid,
+        "product": pcode,
+        "version": version,
+        "card": card_info,
+        "card_model": ca.model,
+        "row": built["row"],
+        "clips": built["clips"],
+        "clip_meta": built["clip_meta"],
+        "clip_msgs": clip_msgs,
+        "phase_updates": phase_updates,
+    }
+
+
+def wait_for_phase(conn, ev: dict[str, Any], timeout: float = 900.0, poll: float = 5.0) -> bool:
+    """J1 (PhoBERT on CPU) can lag behind J2 when a session is replayed fast, so a product may close before its
+    sentences have phase probs in Postgres. Wait until every sentence up to the product's last one has probs."""
+    ends = [b for _, b in (ev.get("segments") or [])]
+    if not ends:
+        return True
+    deadline = time.time() + timeout
+    while True:
+        with conn.cursor() as cur:
+            cur.execute('SELECT MAX("end") FROM sentences WHERE stream_id = %s AND utt_id = ANY(%s)',
+                        (ev["stream_id"], ends))
+            last_end = cur.fetchone()[0]
+            if last_end is not None:
+                cur.execute('SELECT COUNT(*) FROM sentences WHERE stream_id = %s AND "end" <= %s AND probs IS NULL',
+                            (ev["stream_id"], last_end))
+                if cur.fetchone()[0] == 0:
+                    return True
+        conn.commit()
+        if time.time() > deadline:
+            print(f"[J3] timeout waiting for phase of {ev['stream_id']} {ev.get('product')}", flush=True)
+            return False
+        time.sleep(poll)
+
+
+def load_session_ctx_pg(conn, sid: str) -> dict[str, Any]:
+    """Load session sentences, PhoBERT probs, comments, pins, viewers from Postgres."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT shop FROM sessions WHERE stream_id = %s", (sid,))
+        row = cur.fetchone()
+        shop = row[0] if row else common.resolve_shop(sid)
+
+        cur.execute(
+            'SELECT utt_id, "start", "end", text, probs, product FROM sentences '
+            'WHERE stream_id = %s ORDER BY "start" ASC',
+            (sid,),
+        )
+        utts, texts, pb_probs, prod_labels = [], {}, {}, []
+        for uid, s, e, txt, pr, pcode in cur.fetchall():
+            utts.append({"utt_id": uid, "start": float(s), "end": float(e)})
+            texts[uid] = txt or ""
+            if pr:
+                pb_probs[f"{sid}/{uid}"] = [float(x) for x in pr]
+            prod_labels.append(pcode)
+
+        cur.execute(
+            "SELECT kind, t, payload FROM raw_events WHERE stream_id = %s ORDER BY t ASC",
+            (sid,),
+        )
+        comments_tv, shop_events, viewers = [], [], []
+        for kind, t, payload in cur.fetchall():
+            d = payload if isinstance(payload, dict) else json.loads(payload)
+            if kind == "comment":
+                txt = (d.get("text") or "").strip()
+                if txt:
+                    comments_tv.append((float(t), txt))
+            elif kind == "shop_event":
+                shop_events.append(d)
+            elif kind == "viewer" and d.get("viewers") is not None:
+                viewers.append((float(t), int(d["viewers"])))
+
+    return {
+        "shop": shop,
+        "utts": utts,
+        "text": texts,
+        "pb_probs": pb_probs,
+        "prod_labels": prod_labels,
+        "comments_tv": comments_tv,
+        "pin_times": _pin_times_from_events(shop_events),
+        "viewers": viewers,
+    }
+
+
+with_claim_sources = product_result.with_claim_sources  # 8/12: moved to pipeline/product_result.py (shared offline)
+
+
+def persist_product_result_pg(conn, result: dict[str, Any]) -> None:
+    """Upsert phase_final, card, and clips in Postgres for one processed product."""
+    sid, pcode, version = result["stream_id"], result["product"], int(result["version"])
+    ci = result.get("card") or {}
+    common.ensure_schema_updates(conn)
+    with conn.cursor() as cur:
+        for uid, (lbl, pr) in (result.get("phase_updates") or {}).items():
+            cur.execute(
+                "UPDATE sentences SET phase_final = %s, probs_final = %s, updated_at = NOW() "
+                "WHERE stream_id = %s AND utt_id = %s",
+                (lbl, pr, sid, uid),
+            )
+        cur.execute(
+            "INSERT INTO cards (stream_id, product, version, name, brand, category, sale_price, list_price, "
+            "claims, claim_sources, price_hint, price_time, sale_quote, sale_quote_ok, sale_quote_t, prices, model) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s, %s, %s, %s::jsonb, %s) "
+            "ON CONFLICT (stream_id, product, version) DO UPDATE SET "
+            "name=EXCLUDED.name, brand=EXCLUDED.brand, category=EXCLUDED.category, "
+            "sale_price=EXCLUDED.sale_price, list_price=EXCLUDED.list_price, claims=EXCLUDED.claims, "
+            "claim_sources=EXCLUDED.claim_sources, "
+            "price_hint=EXCLUDED.price_hint, price_time=EXCLUDED.price_time, "
+            "sale_quote=EXCLUDED.sale_quote, sale_quote_ok=EXCLUDED.sale_quote_ok, "
+            "sale_quote_t=EXCLUDED.sale_quote_t, prices=EXCLUDED.prices, model=EXCLUDED.model",
+            (sid, pcode, version, ci.get("name") or "", ci.get("brand") or "", ci.get("category") or "",
+             ci.get("sale_price"), ci.get("list_price"), json.dumps(ci.get("claims") or [], ensure_ascii=False),
+             json.dumps(ci.get("claim_sources") or [], ensure_ascii=False), ci.get("price_hint") or "",
+             ci.get("price_time") or "", ci.get("sale_quote") or "", ci.get("sale_quote_ok"), ci.get("sale_quote_t"),
+             json.dumps(ci.get("prices") or [], ensure_ascii=False), result.get("card_model") or ""),
+        )
+        for cm in result.get("clip_msgs") or []:
+            cur.execute(
+                'INSERT INTO clips (stream_id, clip_id, version, product, "start", "end", seg_no, rank, '
+                "status, intro, deal, scores, why) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s) "
+                "ON CONFLICT (stream_id, clip_id, version) DO UPDATE SET "
+                "status=EXCLUDED.status, intro=EXCLUDED.intro, deal=EXCLUDED.deal, "
+                "scores=EXCLUDED.scores, why=EXCLUDED.why",
+                (sid, cm["clip_id"], version, pcode, float(cm["start"]), float(cm["end"]),
+                 int(cm["seg_no"]), int(cm["rank"]), cm["status"], cm.get("intro") or "",
+                 cm.get("deal") or "", json.dumps(cm.get("scores") or {}, ensure_ascii=False),
+                 cm.get("why") or ""),
+            )
+
+
+def run_spark(args) -> None:
+    """Start Spark Structured Streaming job J3."""
+    from pyspark.sql import SparkSession
+    from pyspark.sql import functions as F
+
+    spark = (
+        SparkSession.builder
+        .appName("liveclip-j3-product")
+        .master(args.master)
+        .config("spark.sql.shuffle.partitions", str(args.partitions))
+        .getOrCreate()
+    )
+    spark.sparkContext.setLogLevel("WARN")
+
+    lgb_model = get_lgb_model()
+    cache_dir = (common.STREAM_DIR / "llm_cache") if args.cache else None
+    gate = get_gate(args.pg_dsn, cache_dir=cache_dir)
+
+    def handle_batch(batch_df, batch_id: int) -> None:
+        rows = batch_df.collect()
+        if not rows:
+            return
+        from kafka import KafkaProducer  # type: ignore
+        prod = KafkaProducer(bootstrap_servers=args.bootstrap,
+                             key_serializer=lambda k: k.encode("utf-8"),
+                             value_serializer=common.encode_json)
+        processed = 0
+        try:
+            with common.get_pg_conn_retry(args.pg_dsn, label="J3") as conn:
+                for r in rows:
+                    ev = json.loads(r.value)
+                    if r.topic == common.TOPIC_VIEWERS:
+                        with conn.cursor() as cur:
+                            cur.execute(
+                                "INSERT INTO raw_events (stream_id, kind, seq, t, payload) "
+                                "VALUES (%s, 'viewer', %s, %s, %s::jsonb) ON CONFLICT DO NOTHING",
+                                (ev["stream_id"], int(ev["seq"]), float(ev["t"]), r.value),
+                            )
+                        continue
+                    if ev.get("event") not in ("close", "final"):
+                        continue
+                    wait_for_phase(conn, ev)
+                    ctx = load_session_ctx_pg(conn, ev["stream_id"])
+                    if not ctx["utts"]:
+                        continue
+                    res = process_product_event(ev, ctx, lgb_model=lgb_model, gate=gate)
+                    persist_product_result_pg(conn, res)
+                    for cm in res["clip_msgs"]:
+                        prod.send(common.TOPIC_CLIPS, key=ev["stream_id"], value=cm)
+                    processed += 1
+                prod.flush()
+        finally:
+            prod.close()
+        print(f"[J3] batch={batch_id} products_processed={processed}", flush=True)
+
+    raw_df = (
+        spark.readStream.format("kafka")
+        .option("kafka.bootstrap.servers", args.bootstrap)
+        .option("subscribe", ",".join([common.TOPIC_PRODUCTS, common.TOPIC_VIEWERS]))
+        .option("startingOffsets", args.starting_offsets)
+        .option("failOnDataLoss", "false")
+        .load()
+        .select(
+            F.col("key").cast("string").alias("stream_id"),
+            F.col("topic").cast("string").alias("topic"),
+            F.col("value").cast("string").alias("value"),
+        )
+    )
+
+    ckpt = str(common.CHECKPOINTS_DIR / "j3_product")
+    query = (
+        raw_df.writeStream
+        .foreachBatch(handle_batch)
+        .option("checkpointLocation", ckpt)
+        .trigger(processingTime=f"{args.trigger_seconds} seconds")
+        .start()
+    )
+    print(f"[J3] Started product job (bootstrap={args.bootstrap}, checkpoint={ckpt})", flush=True)
+    query.awaitTermination()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--bootstrap", default=common.KAFKA_BOOTSTRAP)
+    ap.add_argument("--pg-dsn", default=common.POSTGRES_DSN)
+    ap.add_argument("--master", default="local[*]")
+    ap.add_argument("--partitions", type=int, default=common.TOPIC_PARTITIONS)
+    ap.add_argument("--trigger-seconds", type=int, default=10)
+    ap.add_argument("--starting-offsets", default="latest", choices=["earliest", "latest"])
+    ap.add_argument("--cache", action="store_true")
+    args = ap.parse_args()
+    run_spark(args)
+
+
+if __name__ == "__main__":
+    main()
