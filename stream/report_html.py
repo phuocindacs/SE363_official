@@ -2,7 +2,8 @@
 
 9/12 (Daniel): the room page's "Bản in" (report.html) was the nicest output but stayed on this machine, and the Drive
 folder only had bang.md / bang.csv / clips.csv / llm_cost.txt side by side. This merges them into one file a shop can
-open or print: room summary, product table, one section per product (card, price with the host's words, claims with
+open or print: room summary, product table, one section per product (card, price with the host's words and, since
+17/12, every price the host said for it, claims with
 their time, clips with an embedded still, level and reason), the viewers' comments grouped by the product on sale,
 and the cost / pipeline numbers at the end. Stills are embedded (small JPEG, base64), so the file works on its own.
 
@@ -36,6 +37,12 @@ LEVEL_VN = {"dat": "Đạt", "tam": "Tạm", "khong": "Chưa đạt"}
 CHOICE_VN = {"keep": "Giữ", "drop": "Bỏ"}
 SOURCE_VN = {"live": "live thật", "replay": "phát lại", "file": "video có sẵn", "upload": "video tải lên"}
 JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip"}
+# 17/12: card v7 also lists every price the host said for the product (`prices`: {gia, loai, cau}). The sale price is
+# one pick among them, and the pick changes between LLM calls: on the held-out test (whole chain, 18 priced products,
+# 5 calls) the labeled price was the sale price on 10-12 products but somewhere on the card (sale price or this list)
+# on 13-14. The report lists them under the sale price, as what the host said, not as more final prices.
+PRICE_KIND_VN = {"chot": "giá chốt", "goc": "giá gốc", "voucher": "sau voucher / tùy tài khoản",
+                 "bac": "theo số lượng mua", "bien_the": "theo phiên bản", "uoc_chung": "ước chừng", "khac": "khác"}
 THUMB_W = 160
 
 
@@ -73,7 +80,7 @@ def load(dsn: str | None, sid: str) -> dict:
         cur.execute("""
             SELECT DISTINCT ON (p.product) p.product, p.version, p.name AS seg_name, p.status, p.opened_t, p.closed_t,
                    p.viewers_avg, p.viewers_pct, c.name, c.brand, c.category, c.sale_price, c.list_price, c.claims,
-                   c.claim_sources, c.price_hint, c.sale_quote, c.sale_quote_ok, c.sale_quote_t
+                   c.claim_sources, c.price_hint, c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices
             FROM products p
             LEFT JOIN cards c ON c.stream_id = p.stream_id AND c.product = p.product AND c.version = p.version
             WHERE p.stream_id = %s ORDER BY p.product, p.version DESC""", (sid,))
@@ -185,6 +192,47 @@ def strip_t(q: str) -> str:
     return re.sub(r"^\s*\[\d+(:\d+)+\]\s*", "", q or "")
 
 
+def _amount(v: Any) -> int | None:
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return None
+
+
+def price_levels(p: dict) -> list[dict]:
+    """The card's `prices` worth listing: well-formed and without repeats; none when they add nothing to the sale
+    price (no list, or a single level that is the sale price itself)."""
+    out, seen = [], set()
+    for x in _json(p.get("prices")) or []:
+        if not isinstance(x, dict) or (_amount(x.get("gia")) is None and not (x.get("cau") or "").strip()):
+            continue
+        key = (_amount(x.get("gia")), x.get("loai"), strip_t(x.get("cau") or "").strip())
+        if key not in seen:
+            seen.add(key)
+            out.append(x)
+    if len(out) == 1 and p.get("sale_price") and _amount(out[0].get("gia")) == _amount(p["sale_price"]):
+        return []
+    return out
+
+
+def price_levels_html(levels: list[dict], has_sale: bool = True) -> str:
+    """'Các mức giá host nói': one line per level, its time, amount, kind and the host's words."""
+    e = html.escape
+    items = []
+    for x in levels:
+        q = x.get("cau") or ""
+        m = re.match(r"^\s*\[(\d+(?::\d+)+)\]", q)
+        amount = _amount(x.get("gia"))
+        kind = PRICE_KIND_VN.get(x.get("loai") or "", x.get("loai") or "")
+        items.append("<li>" + (f"<span class='t'>{e(m.group(1))}</span> " if m else "")
+                     + (f"<b>{e(money(amount))}</b>" if amount is not None else "<span class='mute'>không rõ số</span>")
+                     + (f" <span class='kind'>{e(kind)}</span>" if kind else "")
+                     + (f" <span class='quote'>“{e(strip_t(q))}”</span>" if strip_t(q).strip() else "") + "</li>")
+    note = "để đối chiếu; giá bán ở trên là giá hệ thống chọn" if has_sale else "để đối chiếu"
+    return (f"<div class='levels'><p class='lvh'>Các mức giá host nói <span class='mute'>({note})</span></p>"
+            f"<ul>{''.join(items)}</ul></div>")
+
+
 def _mean(xs: list[float]) -> float | None:
     return sum(xs) / len(xs) if xs else None
 
@@ -242,6 +290,9 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
         else:
             price = "<span class='mute'>Chưa có giá chắc</span>" + (
                 f"<div class='quote'>{e(p['price_hint'])}</div>" if p.get("price_hint") else "")
+        levels = price_levels(p)
+        if levels:
+            price += price_levels_html(levels, has_sale=bool(p.get("sale_price")))
         srcs = {c.get("claim"): c for c in (_json(p.get("claim_sources")) or []) if c}
         claims = []
         for cl in (_json(p.get("claims")) or []):
@@ -289,13 +340,16 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
     llm_rows = "".join(f"<tr><td>{e(JOB_VN.get(x['job'], x['job']))}</td><td class='num'>{x['calls']}</td>"
                        f"<td class='num'>{float(x['usd'] or 0):.2f}</td><td class='num'>{x['errors']}</td></tr>"
                        for x in d["llm"])
-    tail = (f"<section class='appendix'><h2>Phụ lục: chi phí và cách tính</h2>"
+    tail = ("<section class='appendix'><h2>Phụ lục: chi phí và cách tính</h2>"
             + (f"<table><tr><th>Khâu LLM</th><th class='num'>Lượt gọi</th><th class='num'>USD</th>"
                f"<th class='num'>Lỗi</th></tr>{llm_rows}<tr><td><b>Tổng</b></td><td></td>"
                f"<td class='num'><b>{cost:.2f}</b></td><td></td></tr></table>" if llm_rows else "")
             + "<ul class='small mute'><li>Mức clip do LLM chấm theo thang điểm của nhóm: Đạt = đăng được, Tạm = dùng "
               "được nếu cắt sửa, Chưa đạt = clip tốt nhất của món nhưng chưa đạt.</li>"
               "<li>Giá bán lấy từ lời host; có câu báo giá trích nguyên văn kèm mốc giờ để shop nghe lại.</li>"
+              "<li>Các mức giá host nói: mọi con số giá host nhắc tới món (giá gốc, giá chốt, giá sau voucher, giá theo "
+              "số lượng hay phiên bản), kèm lời host. Khi host nói nhiều giá, giá bán ở trên có thể chưa phải giá đúng: "
+              "shop đối chiếu với danh sách này.</li>"
               "<li>Mốc giờ tính từ đầu buổi live. Người xem TB là trung bình số người xem trong lúc bán món.</li>"
               "<li>Comment được xếp vào món host đang nói lúc comment đến.</li></ul></section>")
 
@@ -311,7 +365,10 @@ th{font-size:12px;color:#5d6470;font-weight:600}.num{text-align:right;font-varia
 .code{font-size:12px;font-weight:700;color:#8b929e;font-variant-numeric:tabular-nums}
 .prod{border-top:2px solid #15181d;padding:16px 0 8px;margin-top:26px;break-inside:avoid-page}
 .pricebox{margin:8px 0}.price{font-size:19px}.pricebox s{color:#8b929e;margin-left:6px}.quote{font-size:13px;color:#5d6470;margin-top:2px}
-.warn{color:#a86200}.claims{margin:0;padding-left:20px}.t{font-size:12px;color:#0b7f72;font-variant-numeric:tabular-nums}
+.warn{color:#a86200}.levels{margin-top:6px;font-size:13px}.levels .lvh{font-weight:600;color:#3b414b}
+.levels ul{list-style:none;padding:0;margin:2px 0}.levels li{padding:1px 0}.levels .t{display:inline-block;width:52px}
+.kind{font-size:12px;color:#5d6470;border:1px solid #d5d9e0;border-radius:4px;padding:0 4px}.levels .quote{display:inline;margin:0}
+.claims{margin:0;padding-left:20px}.t{font-size:12px;color:#0b7f72;font-variant-numeric:tabular-nums}
 .flag{font-size:11px;font-weight:700;color:#a86200;border:1px solid currentColor;border-radius:4px;padding:0 4px}
 .clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));column-gap:22px}
 .clip{display:grid;grid-template-columns:96px 1fr;gap:14px;padding:10px 0;border-top:1px solid #eef0f3;break-inside:avoid}
