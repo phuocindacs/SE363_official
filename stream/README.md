@@ -36,6 +36,7 @@ Triển khai theo **[ke_hoach_khung_v2.md](ke_hoach_khung_v2.md)** (Kafka KRaft 
 .venv/Scripts/python.exe stream/test_claim_sources.py
 .venv/Scripts/python.exe stream/test_llm_cost.py
 .venv/Scripts/python.exe stream/test_registry.py
+.venv/Scripts/python.exe stream/test_khai_mon.py   # khai món trong đoạn (18/12): câu trả lời LLM viết sẵn, 0 lượt gọi
 .venv/Scripts/python.exe airflow/test_dags.py   # 2 DAG: render lệnh như Airflow, bash -n, argparse của từng script
 .venv/Scripts/python.exe llm/test_providers.py
 docker exec liveclip-spark python3 /app/src/stream/test_j4_rooms.py   # cần pyspark: chạy trong container Spark
@@ -141,7 +142,19 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    - Kafka từ máy host: `localhost:9092`; Postgres: `localhost:5432`
 5. Trong Git Bash, `docker exec ... /app/src/...` phải đặt `MSYS_NO_PATHCONV=1`, không thì đường dẫn bị đổi thành `C:/Program Files/Git/app/...`.
 6. So với bản offline: `docker exec -e POSTGRES_DSN=postgresql://liveclip:liveclip@postgres:5432/liveclip liveclip-ingest python3 /app/src/stream/so_offline.py --session <phiên> --offline data/pipeline/<thư mục run_session.py>` → `data/stream/so_offline_<phiên>.md`.
-7. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
+7. Khai món trong đoạn (18/12, mặc định tắt): đặt `LIVECLIP_ITEMIZE=1` trong `docker/.env` rồi tạo lại container
+   `spark`. Khi đó J3 gọi thêm một lượt Gemini cho mỗi món (`llm/khai_mon.py`, prompt `khai_v6`, job `itemize` trong
+   `llm_calls`). Lượt này liệt kê những thứ host bán trong đoạn của món (món chính, món riêng, biến thể, combo, quà
+   tặng), kèm câu bắt đầu và lời host, rồi lưu vào `cards.items`. Báo cáo HTML hiện danh sách này dưới thẻ món
+   ("Đoạn này host còn bán / nhắc") khi có từ 2 mục trở lên hoặc có một món riêng.
+   - Lượt này không làm tách món tốt hơn: F1 giữ nguyên. Nó làm lỗi gộp lộ ra trên báo cáo.
+   - Tập kiểm tra giữ riêng: 4/5 món bị gộp được khai đúng tên, với mốc trong quãng thật ±30 giây (chỉ tên đoạn: 1/5).
+     Trung bình 2,33 mục mỗi món đoán, 7% mục thừa.
+   - Tập phát triển: 12/19 món (chỉ tên đoạn: 2/19).
+   - Tốn khoảng 0,0015 USD mỗi món.
+   - Mặc định tắt vì chưa chạy trong phòng live thật, và lượt này dùng chung tài khoản Kaggle với thẻ món và chấm clip.
+   - Lỗi hay câu trả lời hỏng thì món chỉ không có danh sách; thẻ và clip không đổi.
+8. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)
 
