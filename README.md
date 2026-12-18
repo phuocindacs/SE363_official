@@ -2,7 +2,39 @@
 
 Đồ án môn SE363 (UIT) · Phát triển ứng dụng trên nền tảng dữ liệu lớn.
 
-Từ một phiên TikTok Live bán hàng tiếng Việt: tách từng sản phẩm, gán pha bán hàng cho từng câu, chọn clip highlight 30–90 giây và điền thẻ sản phẩm.
+Từ một phiên TikTok Live bán hàng tiếng Việt: tách từng sản phẩm, gán pha bán hàng cho từng câu, chọn clip highlight 30–90 giây và điền thẻ sản phẩm. Hệ thống chạy được cả trên phiên live thật: Kafka, 4 job Spark, Postgres, trang web phòng live và Airflow làm báo cáo cuối phiên.
+
+**Link nhanh:**
+- **Bộ dữ liệu đã chia tập** (pha câu: train / dev / test; LLM: tập phát triển / tập kiểm tra giữ riêng): [LiveClip/dataset](https://drive.google.com/open?id=1Jne8F3ZxREVRpVgzOQialiulmedfeIR2)
+- **Video và dữ liệu thô** của từng phiên: [LiveClip/raw](https://drive.google.com/drive/folders/1FJfSrWt5Q2JheQ8lgQ7UDHLKrZPn3Dqi)
+- **Báo cáo và clip** các phòng live chạy bằng hệ thống: [LiveClip/online](https://drive.google.com/drive/folders/1A8EPOIMa0OCjv0gyVEJ3m6JrtMJDGhf7)
+
+## Cấu trúc repo
+
+| Thư mục | Làm gì |
+|---------|--------|
+| `collect/` | Thu thập phiên live: video, comment, người xem, sự kiện ghim giỏ |
+| `asr/` | Chép lời host (PhoWhisper-large; Gipformer khi live), thêm dấu câu, cắt câu |
+| `model/` | Phân loại pha từng câu: PhoBERT 3 nhóm ×5 + LightGBM |
+| `llm/` | Tách món, thẻ món, giám khảo LLM, gọi API và tính tiền |
+| `highlight/` | Chọn clip highlight, chấm clip bằng LLM |
+| `pipeline/` | Chạy cả chuỗi offline trên một phiên |
+| `stream/` | Pipeline online: Kafka, Spark J1–J4, Postgres, API và trang web, báo cáo cuối phiên |
+| `airflow/`, `docker/` | DAG báo cáo cuối phiên; cấu hình Docker |
+| `video/` | Hàm dùng chung để mở video cho ffmpeg (đọc thẳng trên Drive qua rclone). Xuất clip mp4 nằm ở `stream/export_worker.py` |
+
+## Kết quả chính (cấu hình chốt)
+
+| Phần | Kết quả | Đo trên |
+|------|---------|---------|
+| Pha từng câu (3 nhóm, macro-F1) | 0,815 | tập test, chữ PhoWhisper |
+| | 0,809 | tập test, chữ Gipformer như lúc live |
+| Tách món (Gemini 3 Flash), F1 biên món ±15 giây / ±30 giây | 0,73 / 0,84 (cách đổi ghim giỏ: 0,34 / 0,47) | tập kiểm tra giữ riêng |
+| Thẻ món: tên đúng | 87% đoạn nhãn, 82% cả chuỗi | tập kiểm tra giữ riêng, 71 món |
+| Clip Đạt + Tạm trùng clip đáp án | 94% đoạn nhãn, 82% cả chuỗi | tập kiểm tra giữ riêng, 71 món |
+| Tiền LLM khi live | 0,4–0,6 USD mỗi giờ | các phòng live thật 8–12/12 |
+
+Chi tiết từng phần ở README của thư mục tương ứng, nhất là [stream/README.md](stream/README.md) và [model/README.md](model/README.md).
 
 ## Nhóm
 
@@ -16,7 +48,7 @@ Từ một phiên TikTok Live bán hàng tiếng Việt: tách từng sản ph�
 ```
 TikTok Live ─▶ [1] Thu thập ─▶ raw (Drive) ─▶ [2] Kiểm tra, dọn ─▶ manifest.csv
                                    │                                    │
-                                   └──────▶ [3] ASR ─▶ transcript.json ─┴─▶ [4] Cắt câu ─▶ sentences.json ─▶ (gán nhãn)
+                                   └──────▶ [3] ASR ─▶ transcript.json ─┴─▶ [4] Cắt câu ─▶ sentences.json ─▶ (nhãn)
 ```
 
 | Bước | Code | Chạy ở đâu | Đầu vào | Đầu ra |
@@ -26,17 +58,16 @@ TikTok Live ─▶ [1] Thu thập ─▶ raw (Drive) ─▶ [2] Kiểm tra, dọ
 | 3. ASR | `asr/transcribe.py`, `asr/kaggle_asr_1.ipynb` | Kaggle GPU T4 x2 | `video.mp4` của các phiên trong `asr/plan.csv` | `transcript.json` (Silero VAD + PhoWhisper-large) |
 | 4. Cắt câu | `asr/resegment.py` | CPU | `transcript.json` + `data/manifest.csv` | `sentences.json` (thêm dấu câu bằng vibert-capu, cắt theo nghĩa) |
 
-Bước 3 chạy song song trên 2 GPU, mỗi GPU một phần của `asr/plan.csv`. Bước 1 và bước 3 đẩy kết quả thẳng lên Google Drive bằng rclone. Bước gán nhãn mô tả ở mục **Gán nhãn** bên dưới; kết quả là bộ dữ liệu processed.
+Bước 3 chạy song song trên 2 GPU, mỗi GPU một phần của `asr/plan.csv`. Bước 1 và bước 3 đẩy kết quả thẳng lên Google Drive bằng rclone. Nhãn và cách chia tập mô tả ở mục **Nhãn** bên dưới.
 
 ## Dữ liệu
 
 | Bộ | Link | Nội dung |
 |----|------|----------|
-| Raw | [LiveClip/raw](https://drive.google.com/drive/folders/1FJfSrWt5Q2JheQ8lgQ7UDHLKrZPn3Dqi) | Mỗi phiên: `video.mp4`, `comments.jsonl`, `shop_events.jsonl`, `viewers.jsonl`, `captions.jsonl`, `meta.json`, `transcript.json`, `sentences.json` |
-| Processed | [LiveClip/processed_v2/labels](https://drive.google.com/drive/folders/1tbUSWr_Yq1_o0aIWrh998i1p6fJ7unXY) | Nhãn cuối của mỗi phiên, mỗi phiên một file `<phiên>.json` (cửa sổ gán thứ hai có hậu tố `__w2`) |
-| Split | [split.csv](https://drive.google.com/file/d/14r2E-L9mK-zWIuNRSnlQqSxIAjlvQYpR/view) | Mỗi phiên (và cửa sổ) một dòng: shop, ngành, số câu, số món, phía `train` / `test` |
-| Batches | [batches.csv](https://drive.google.com/file/d/19APu6mE0PSC9nGLyKFC3U3yt3cFVzIqK/view) | 45 phiên đã gán nhãn, mỗi phiên một dòng: shop, ngành, số câu trong cửa sổ gán, cột `use` (`all` dùng cho mọi việc, `phase` chỉ để học nhãn pha). 6 phiên bỏ khi gán (mục "Phiên loại khỏi dữ liệu thô") không có trong file này |
+| **Dataset đã chia tập** | [LiveClip/dataset](https://drive.google.com/open?id=1Jne8F3ZxREVRpVgzOQialiulmedfeIR2) | `1_pha_cau_phobert/`: câu kèm pha, chia train / dev / test, hai bộ chữ PhoWhisper và Gipformer. `2_tach_mon_the_mon_llm/`: cửa sổ câu kèm món, đoạn, highlight, giá, công dụng, chia tập phát triển / tập kiểm tra giữ riêng. Có README mô tả từng trường |
+| **Video raw** | [LiveClip/raw](https://drive.google.com/drive/folders/1FJfSrWt5Q2JheQ8lgQ7UDHLKrZPn3Dqi) | Mỗi phiên một thư mục: `video.mp4`, `comments.jsonl`, `shop_events.jsonl`, `viewers.jsonl`, `captions.jsonl`, `meta.json`, `transcript.json`, `sentences.json` |
 | Manifest | [manifest.csv](https://drive.google.com/file/d/1a-Nh3Pd3rv4kBbB7z5ymCOqiFcCsu-Aa/view) | Mọi phiên đã quay (81 phiên): giờ quay, số comment, số câu, link video, `use` = 1 là dùng được, `use` = 0 kèm lý do ở `exclude_reason` |
+| Phòng live | [LiveClip/online](https://drive.google.com/drive/folders/1A8EPOIMa0OCjv0gyVEJ3m6JrtMJDGhf7) | Mỗi phòng live chạy bằng hệ thống: báo cáo HTML, bảng Excel, clip mp4 |
 
 ### Phiên loại khỏi dữ liệu thô
 
@@ -49,7 +80,7 @@ Bước 3 chạy song song trên 2 GPU, mỗi GPU một phần của `asr/plan.c
 | 16 | FPT Shop, các mảnh dưới 4 phút (`fpt_retail_live_20261030_1456`, `_1900`, `_1903`, `_1903_p2`, `_1906`, `_1949` đến `_2014`) | Luồng đứt liên tục (lỗi giải mã) nên mỗi mảnh quá ngắn để gán sản phẩm |
 | 1 | `babibo.kid_20261027_0938` | Host nép ngoài khung hình, chỉ đọc lại một đoạn kịch bản chung chung, 0 comment |
 
-Trong 51 phiên dùng được, 6 phiên bỏ tiếp khi gán nhãn (`use = none` trong `batches.csv`), nên không có trong `split.csv`:
+Trong 51 phiên dùng được, 6 phiên bỏ tiếp, không có trong bộ dataset:
 
 | Phiên | Lý do |
 |-------|-------|
@@ -58,13 +89,13 @@ Trong 51 phiên dùng được, 6 phiên bỏ tiếp khi gán nhãn (`use = none
 
 Ngành thực phẩm bỏ khỏi phạm vi từ 29/10 vì chỉ có một shop (Vinamilk). Phiên Vinamilk còn lại `vinamilk.official_20261027_0801` giữ lại và chỉ nằm ở phía train.
 
-Thư mục Drive để chế độ Restricted vì `comments.jsonl` có lời người xem. Ai cần dùng thì bấm **Request access**. Dữ liệu chỉ dùng cho nghiên cứu trong môn học, không đăng lại video.
+Thư mục `LiveClip/dataset` mở cho mọi người có link. Bộ này không có tên hay mã người xem. Thư mục video raw để chế độ Restricted, vì `comments.jsonl` có lời người xem: ai cần dùng thì bấm **Request access**. Dữ liệu chỉ dùng cho nghiên cứu trong môn học, không đăng lại video.
 
-## Gán nhãn
+## Nhãn
 
-Nhãn gán trên `sentences.json` (đầu ra bước 4), theo 3 tầng từ thô đến chi tiết.
+Nhãn đặt trên câu của `sentences.json` (đầu ra bước 4), gồm 3 tầng từ thô đến chi tiết.
 
-| Tầng | Gán cho | Trả lời |
+| Tầng | Đặt trên | Trả lời |
 |------|---------|---------|
 | 1. Product segment | Khoảng thời gian + `product_id` | Đang bán sản phẩm nào, từ đâu đến đâu? |
 | 2. Pha | Từng câu, một trong 7 nhãn | Câu này đang giới thiệu, demo, nói công dụng, báo giá, kêu chốt, trả lời hay ngoài lề? |
@@ -86,11 +117,11 @@ Tầng sau dựa trên tầng trước: câu mang `product_id` của product seg
 
 Khi một câu chứa nhiều pha, áp dụng lần lượt, luật đầu tiên khớp thì dừng: (1) có số giá hoặc ưu đãi → `PRICE_DEAL`; (2) đang thao tác trên camera → `DEMO`; (3) đọc hoặc trả lời câu hỏi → `QA`; (4) nói tác dụng → `BENEFIT`; (5) hối thúc mua, không kèm số → `CTA`; (6) mô tả sản phẩm là gì → `INTRO`; (7) còn lại → `FILLER`.
 
-**Đơn vị và cửa sổ gán.** Mỗi câu của `sentences.json` (mã `s0001…`) mang đúng một nhãn pha. Mỗi phiên gán trong một cửa sổ 40 phút, chọn đoạn có nhiều sản phẩm được ghim giỏ khác nhau nhất. Phiên dùng làm test có thêm cửa sổ thứ hai (hậu tố `__w2`).
+**Đơn vị và cửa sổ nhãn.** Mỗi câu của `sentences.json` (mã `s0001…`) mang đúng một nhãn pha. Mỗi phiên có nhãn trong một cửa sổ 40 phút, chọn đoạn có nhiều sản phẩm được ghim giỏ khác nhau nhất. Phiên dùng làm test có thêm cửa sổ thứ hai (hậu tố `__w2`).
 
 ### Chia train và test
 
-Chia theo `shop_group`: một shop chỉ nằm ở một phía, để model không học thuộc cách nói của chính shop sẽ bị chấm. Phía của từng phiên ghi ở cột cuối `side` của `split.csv`. Sau khi loại phiên (mục "Phiên loại khỏi dữ liệu thô" ở trên) còn 45 phiên, 49 bản nhãn (4 phiên test có thêm cửa sổ thứ hai).
+Chia theo `shop_group`: một shop chỉ nằm ở một phía, để model không học thuộc cách nói của chính shop sẽ bị chấm. Phía của từng phiên ghi ở cột `phia` của `phien.csv` trong bộ dataset. Sau khi loại phiên (mục "Phiên loại khỏi dữ liệu thô" ở trên) còn 45 phiên, 49 bản nhãn (4 phiên test có thêm cửa sổ thứ hai).
 
 | Phía | Số shop | Số bản nhãn | Số câu | Số món |
 |------|---------|-------------|--------|--------|
@@ -99,7 +130,7 @@ Chia theo `shop_group`: một shop chỉ nằm ở một phía, để model khô
 | `bo` | 2 (cùng shop với test) | 4 | 1.367 | 32 |
 
 - **Shop train:** anker, babibo, canifa, cocoon, concung, coolmate, lemonade, philips, realpewpew, sony, sunhouse, vinamilk.
-- **Phiên test:** mỗi phiên người xem video kiểm toàn bộ. Test gồm 5 shop, mỗi shop một phiên, thuộc 5 ngành:
+- **Phiên test** (trong bộ dataset gọi là tập kiểm tra giữ riêng): 5 shop, mỗi shop một phiên, thuộc 5 ngành:
 
   | Phiên | Shop | Ngành | Cửa sổ | Câu | Món |
   |-------|------|-------|--------|-----|-----|
@@ -109,8 +140,9 @@ Chia theo `shop_group`: một shop chỉ nằm ở một phía, để model khô
   | `tt_locknlockvietnam_20261025_1103` | locknlock | gia dụng | 1 | 451 | 12 |
   | `tt_ugreenofficial.vn_20261027_0803` | ugreen | điện tử | 1, 2 | 456, 375 | 9, 7 |
 
-- **Phía `bo`:** 4 phiên cùng shop với phiên test nhưng chưa được kiểm toàn bộ bằng video, nên không dùng cho train hay test, để shop test không lọt sang train: `tt_locknlockvietnam_20261025_2237`, `tt_locknlockvietnam_20261027_0932`, `tt_yodyofficial.studio_20261025_0727`, `tt_yodyofficial.studio_20261025_0937`.
-- **Chỉ học pha:** 9 phiên gần như không bán hàng (babibo_0730, coolmate_1013, coolmate_2250, sunhouse_2310, philips_1416, philips_1617, sony_1415, realpewpew_0631, realpewpew_0630) chỉ dùng để học nhãn pha, không dùng khi học hay chấm tách món và highlight (cột `use` = `phase` trong `batches.csv`).
+- **Phía `bo`:** 4 phiên khác của các shop test. Chúng không dùng cho train, để shop test không lọt sang train, và cũng không đưa vào test: `tt_locknlockvietnam_20261025_2237`, `tt_locknlockvietnam_20261027_0932`, `tt_yodyofficial.studio_20261025_0727`, `tt_yodyofficial.studio_20261025_0937`.
+- **Chỉ học pha:** 9 phiên gần như không bán hàng (babibo_0730, coolmate_1013, coolmate_2250, sunhouse_2310, philips_1416, philips_1617, sony_1415, realpewpew_0631, realpewpew_0630) chỉ dùng để học nhãn pha, không dùng khi học hay chấm tách món và highlight (trong bộ dataset: `dung_cho` = `chi_pha`).
+- **Pha câu có thêm tập `dev`:** 3 shop phía train (babibo, canifa, lemonade) tách ra làm `dev`, dùng để dừng sớm khi học PhoBERT.
 
 ## Môi trường
 
@@ -188,7 +220,7 @@ docker load -i data/.cache/docker_images/liveclip-airflow-20261208.tar.gz
 - **Trọng số PhoBERT** (1,3 GB, không có trên git): tải thư mục `phase_runs/20261125_0105` từ [LiveClip/models](https://drive.google.com/drive/folders/1orD6KzxU88it5tLU2souzUdZR5vgrEvR) về `data/phase_runs/20261125_0105`.
 - **Cấu hình**: chép `docker/.env.example` thành `docker/.env`, trùng cổng thì đổi trong file này.
 - **Khoá gọi LLM** (ngoài git): đặt token API Kaggle vào `data/.secrets/kaggle_N_token.txt` (N = 2–6), rồi sửa `LIVECLIP_SEG_PROVIDER`, `LIVECLIP_CARD_PROVIDER`, `LIVECLIP_CLIP_PROVIDER` thành `kaggleN` cùng số. Giá trị mặc định `kaggle` không có token để tự làm mới khoá.
-- **Khoá khác** (gửi riêng trong nhóm, không lên git): `data/.secrets/rclone.conf` để đọc, ghi Drive; `LIVECLIP_SALT` trong `docker/.env` để mở phòng từ link TikTok live.
+- **Khoá khác** (gửi riêng trong nhóm, không lên git): `data/.secrets/rclone.conf` để đọc, ghi Drive; `LIVECLIP_SALT` trong `docker/.env`, hoặc file `collect/.salt`, để mở phòng từ link TikTok live.
 
 `data/` phải là thư mục thật trong repo. Junction hoặc symlink trỏ sang nơi khác sẽ thành link hỏng trong container.
 
@@ -212,6 +244,8 @@ Mở http://localhost:8700, bấm **Mở phòng** rồi chọn một trong ba:
 - **Video có sẵn trên máy**: phiên đã có trong `data/`, phát ở tốc độ ×1 hoặc ×5, chọn từ phút đến phút.
 - **Tải video lên**: file mp4, link mp4/m3u8, hoặc link Google Drive đã bật chia sẻ cho bất kỳ ai có đường liên kết.
 
+Đừng dò hay mở nhiều kênh TikTok liền nhau: TikTok sẽ chặn tạm (`RateLimited`), và phòng mở ngay sau đó có thể bị báo nhầm là "live giới hạn 18+". Gặp lỗi này thì chờ vài phút rồi mở lại, hoặc đổi kênh.
+
 Phòng mới hiện video, comment, lời host tô màu theo pha, món, thẻ món và clip. Khi phòng kết thúc, Airflow tự làm báo cáo (đặt `LIVECLIP_AUTO_PUSH_DRIVE=1` để đẩy cả lên Drive). Nút **Tải báo cáo (Excel)** và **Bản in** nằm ở cột "Món và clip".
 
 Trang phụ: Kafka UI http://localhost:8088, Spark UI http://localhost:4040, Airflow http://localhost:8081 (mật khẩu `admin`: `docker exec liveclip-airflow cat /opt/airflow/standalone_admin_password.txt`).
@@ -228,4 +262,4 @@ Kafka không lưu dữ liệu ra ổ đĩa, nên sau khi tạo lại container t
 bash stream/reset.sh
 ```
 
-Khởi động lại `api` sẽ tắt các phòng đang chạy. Mỗi giờ live tốn khoảng 0,4 USD gọi LLM.
+Khởi động lại `api` sẽ tắt các phòng đang chạy. Mỗi giờ live tốn khoảng 0,4–0,6 USD gọi LLM, tuỳ host nói nhiều hay ít và bán bao nhiêu món.
