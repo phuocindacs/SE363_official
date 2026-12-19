@@ -4,7 +4,7 @@ Wraps `llm/providers.py` with:
   - Per-provider concurrency limit (default 16) + priority ordering (segment > card > clip_judge)
   - Circuit breaker & fallback chain once 3 errors fall within 2 minutes (the first two errors are raised to the job):
       segment/resplit: primary -> google/gemini-3.1-flash-lite-preview -> uit-qwen/qwen3.8-27b
-      card: primary -> uit-qwen/qwen3.8-27b; clip_judge: primary -> google/gemini-3.1-flash-lite-preview
+      card: primary -> google/gemini-3.1-flash-lite-preview -> uit-qwen/qwen3.8-27b; clip_judge: primary -> google/gemini-3.1-flash-lite-preview
     A fallback with no key (GEMINI_API_KEY / UIT_LLM_API_KEY, or their key files) is skipped.
   - Per-call timeout cap (default 60s for streaming jobs)
   - Optional disk cache keyed by input_hash (for zero-cost load tests & replay parity)
@@ -55,7 +55,9 @@ DEFAULT_FALLBACKS: dict[str, list[tuple[str, str]]] = {
         ("google", "gemini-3.1-flash-lite-preview"),
         ("uit-qwen", "qwen3.8-27b"),
     ],
+    # 19/12: thêm Gemini flash-lite để thẻ món cũng có đường lùi khi chỉ có một khoá Gemini riêng (không có khoá UIT)
     "card": [
+        ("google", "gemini-3.1-flash-lite-preview"),
         ("uit-qwen", "qwen3.8-27b"),
     ],
     "clip_judge": [
