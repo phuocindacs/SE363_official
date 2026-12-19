@@ -48,8 +48,12 @@ button { cursor: pointer; }
 /* thanh trên cùng */
 .top { position: sticky; top: 0; z-index: 20; height: var(--top); display: flex; align-items: center; gap: 16px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .logo { display: flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; font-weight: 800; font-size: 20px; letter-spacing: -.03em; }
-.logo i { width: 30px; height: 21px; border-radius: 6px; background: var(--red); position: relative; }
-.logo i::after { content: ""; position: absolute; left: 12px; top: 5.5px; border: 5px solid transparent; border-left: 8px solid #fff; border-right: 0; }
+.logo i { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #0f9d8a, #1a73e8); position: relative; flex: none; }
+.logo i::before { content: ""; position: absolute; inset: 6px 6px; background:
+  linear-gradient(#fff,#fff) 0 55% / 3px 40% no-repeat,
+  linear-gradient(#fff,#fff) 50% 50% / 3px 100% no-repeat,
+  linear-gradient(#fff,#fff) 100% 45% / 3px 60% no-repeat; border-radius: 2px; }
+.logo b { font-weight: 800; color: #0f9d8a; }
 .roombox { flex: 0 1 560px; margin: 0 auto 0 24px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); min-width: 0; }
 .roombox:focus-within { border-color: var(--blue); }
 .roombox svg { width: 18px; height: 18px; flex: none; fill: var(--ink-2); }
@@ -91,7 +95,7 @@ body.empty .watch { grid-template-columns: minmax(0, 880px); justify-content: ce
 .w-steps b { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; color: var(--ink); font-size: 12px; }
 
 /* trình phát (video dọc 9:16 giữa nền mờ, như chế độ rạp) */
-.theater { position: relative; border-radius: 12px; overflow: hidden; background: #000; height: min(66vh, 640px); display: grid; place-items: center; }
+.theater { position: relative; border-radius: 12px; overflow: hidden; background: #000; height: min(58vh, 560px); display: grid; place-items: center; }
 .ambient { position: absolute; inset: -30px; background: #1b1f27 center / cover; filter: blur(34px) brightness(.55); }
 .screen { position: relative; height: 100%; aspect-ratio: 9 / 16; max-width: 100%; background: #000; }
 .screen video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }

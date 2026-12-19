@@ -1,0 +1,362 @@
+% Báo cáo đồ án SE363 - LiveClip-VN. Biên dịch: pdflatex bao_cao.tex (hai lần). Hình vẽ lại bằng: python docs/bao_cao/ve_hinh.py
+% Cấu trúc theo báo cáo mẫu của trường (đồ án CS116): Abstract, Giới thiệu, Bài toán và dữ liệu, Phương pháp, Kết quả, Kết luận, Tài liệu tham khảo.
+% TODO trước khi nộp: điền GVHD và khoa ở khối tác giả; thay hình giao diện bằng ảnh chụp phòng live thật (hiện là dữ liệu minh hoạ);
+%       cập nhật Bảng 9 sau khi chạy stack thật trên máy nhóm với giao diện mới.
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=1pt,topsep=3pt}
+\setlength{\parskip}{3pt}
+\newcommand{\vi}[1]{\texttt{#1}}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries BÁO CÁO ĐỒ ÁN MÔN HỌC\\[2pt]
+PHÁT TRIỂN ỨNG DỤNG TRÊN NỀN TẢNG DỮ LIỆU LỚN (SE363)}\\[8pt]
+{\Large\bfseries LiveClip-VN: tách món, làm thẻ món và chọn clip highlight\\ từ livestream bán hàng TikTok tiếng Việt theo thời gian thực}\\[4pt]
+{\large\bfseries Đồ án nhóm}\\[10pt]
+Văn Đức Tân$^{1,2}$, Nguyễn Đặng Ân Phước$^{1,2}$,\\[2pt]
+GVHD: [điền họ tên giảng viên hướng dẫn]$^{1,2}$\\[8pt]
+{\small $^1$Khoa [điền tên khoa], Trường Đại học Công nghệ Thông tin\quad
+$^2$Đại học Quốc gia Thành phố Hồ Chí Minh\\
+24521586@gm.uit.edu.vn, 24521408@gm.uit.edu.vn}
+\end{center}
+
+\begin{center}\textbf{Abstract}\end{center}
+\begin{quote}\small
+Người bán hàng trên TikTok Live phải xem lại hàng giờ video để biết mình đã bán những món nào, nói giá gì, và cắt đoạn nào để đăng lại. Báo cáo trình bày LiveClip-VN, một hệ thống nhận một phòng live tiếng Việt đang chạy, gán pha bán hàng cho từng câu host nói, tách từng món, điền thẻ món (tên, hãng, giá, công dụng) và chọn clip highlight 30--90 giây cho mỗi món. Hệ thống chạy trên Kafka, bốn job Spark Structured Streaming, PostgreSQL và một trang web cập nhật bằng Server-Sent Events; sau khi phòng kết thúc, Airflow dựng báo cáo. Trên tập kiểm tra giữ riêng gồm 5 shop và 71 món, mô hình pha (PhoBERT và LightGBM) đạt macro-F1 0,815; tách món bằng Gemini 3 Flash đạt F1 biên 0,73 (±15 giây) và 0,84 (±30 giây); thẻ món đúng tên 87\% khi món được tách đúng và 82\% khi cả chuỗi chạy tự động; đưa shop mọi clip Đạt và Tạm thì 94\% món có ít nhất một clip trùng clip nhãn (82\% cả chuỗi). Chi phí LLM khi live khoảng 0,4--0,6 USD mỗi giờ. Phần mới của đợt này là lớp ứng dụng: giao diện kiểu trang xem video với biểu đồ độ nóng tính từ comment và người xem, cổng mã truy cập và giới hạn tải để mở cho người dùng thử, đường lùi LLM bằng khoá riêng, và bộ triển khai qua Cloudflare Tunnel. Báo cáo nêu rõ phần nào đã được kiểm chứng bằng số đo, phần nào mới kiểm bằng giả lập, và các giới hạn của tập kiểm tra (71 món, 1 món $\approx$ 1,4 điểm phần trăm).
+\end{quote}
+
+%--------------------------------------------------------------------------------------------------
+\section{Giới thiệu}
+Bán hàng bằng livestream là kênh bán chính của nhiều shop ở Việt Nam. Một phiên live kéo dài hàng giờ, host giới thiệu hàng chục món xen lẫn chào hỏi, trả lời comment và chơi minigame. Sau phiên, shop muốn có (i) danh sách món đã bán kèm giá và công dụng host đã nói, và (ii) một vài clip ngắn mỗi món để đăng lại. Làm tay thì phải xem lại toàn bộ video; làm bằng một mô hình chạy sau phiên thì clip ra quá muộn, lúc phòng live đã nguội.
+
+Đồ án này xây một hệ thống làm việc đó \emph{khi phòng đang live}. Với mỗi phòng, hệ thống: (1) chép lời host bằng nhận dạng giọng nói; (2) gán cho từng câu một trong ba nhóm pha (giới thiệu và công dụng, giá và chốt đơn, khác); (3) tách từng món host bán; (4) điền thẻ món gồm tên, hãng, giá gốc, giá bán, công dụng; (5) chọn các clip 30--90 giây cho mỗi món và xếp mức Đạt, Tạm hoặc Chưa đạt; (6) hiển thị tất cả trên một trang web cập nhật liên tục để shop giữ hoặc bỏ từng clip; (7) khi phòng kết thúc, tự dựng báo cáo.
+
+Bài toán đặt ra ba thách thức chính. Thứ nhất, \emph{tín hiệu có cấu trúc gần như không dùng được}: sự kiện ghim giỏ hàng của TikTok không mang tên hay giá (1.634 sự kiện ở 81 phiên đều trống), nên mọi thông tin món phải đọc từ lời host, mà chữ nhận dạng giọng nói có nhiều lỗi (ví dụ ``sạc mắc xếp'' cho MagSafe, số tiền viết bằng chữ). Thứ hai, \emph{giới hạn về độ trễ và chi phí}: các mô hình ngôn ngữ lớn (LLM) chạy qua API, mỗi lượt tốn tiền và có thể lỗi, trong khi hệ thống phải chạy liên tục nhiều giờ. Thứ ba, \emph{tập đánh giá nhỏ}: nhãn do nhóm tự gán, tập kiểm tra chỉ có 71 món, nên chênh lệch dưới khoảng 1--2 món là nhiễu.
+
+Đây là đồ án môn Phát triển ứng dụng trên nền tảng dữ liệu lớn, nên trọng tâm là \emph{xử lý luồng}: Kafka làm hàng đợi sự kiện, Spark Structured Streaming chạy bốn job, PostgreSQL lưu kết quả, và Airflow điều phối việc sau phiên. Đợt cập nhật cuối của nhóm hoàn thiện lớp ứng dụng theo các hướng đã nêu ở buổi thuyết trình: giao diện dễ dùng cho chủ shop, đường lùi LLM chạy được thật với khoá riêng, giới hạn tải, và bản triển khai để người ngoài nhóm dùng thử. Mục~\ref{sec:app} mô tả phần này; các mục còn lại mô tả hệ thống và số đo đã có. Báo cáo cố ý ghi kèm điều kiện đo cho mọi con số và nêu các giới hạn ở mục~\ref{sec:gioihan}.
+
+%--------------------------------------------------------------------------------------------------
+\section{Phát biểu bài toán và dữ liệu}
+\subsection{Đầu vào và đầu ra}
+Đầu vào là một phòng live: video, comment, số người xem, sự kiện ghim giỏ và âm thanh. Đầu ra gồm: nhãn pha cho từng câu; danh sách món với mốc mở và đóng; thẻ món; danh sách clip mỗi món kèm mức Đạt, Tạm hoặc Chưa đạt và lý do; thống kê theo phút của phòng; báo cáo cuối phiên (HTML, Excel) và các clip \vi{.mp4} đã chuẩn hoá âm lượng ($-14$ LUFS).
+
+\subsection{Thu thập dữ liệu}
+Nhóm quay 81 phiên TikTok Live tiếng Việt, tổng cộng 95,1 giờ. Công cụ \vi{collect\_live.py} quay song song video (ffmpeg, cắt mảnh 5 phút) và sự kiện (comment, người xem, ghim giỏ, tim và quà) bằng thư viện TikTokLive; các mảnh đẩy lên Google Drive bằng rclone. Quay theo mảnh 5 phút thay vì cắt mỗi 2 giờ làm khoảng hở giữa hai mảnh giảm từ khoảng 63 giây xuống không quá 0,001 giây. Vì một phiên Kaggle chạy tối đa 12 giờ, nhóm dùng chuỗi notebook tự nối: gần hết giờ, notebook sau nhận ``gậy'' trên Drive và quay tiếp. Hệ thống không lưu tên người comment, chỉ lưu \vi{user\_hash}; thư mục video chứa comment để chế độ Restricted.
+
+Sau kiểm tra chất lượng, 30 phiên bị loại (host AI ở Baseus và Vinamilk, luồng đứt ở FPT Shop, host ngoài khung hình), còn 51 phiên của 18 shop; bỏ thêm 6 phiên (5 mảnh FPT chữ ASR méo rất nặng, 1 phiên không bán món nào), còn 45 phiên có nhãn, tổng 49 bản nhãn (mỗi phiên một cửa sổ 40 phút; 4 phiên test có thêm cửa sổ thứ hai). Phiên bị loại không xoá khỏi Drive mà chỉ đánh dấu \vi{exclude} kèm lý do.
+
+\subsection{Nhãn ba tầng và nhóm pha}
+Nhãn đặt trên câu của \vi{sentences.json} (câu trung vị 4,5 giây), gồm ba tầng: (1) \emph{đoạn món}: khoảng thời gian cùng mã món; (2) \emph{pha} của từng câu; (3) \emph{highlight và thẻ món}: với mỗi món, một khúc liền 30--90 giây nằm trong đoạn bán món đó, kèm giá gốc, giá bán và công dụng. Pha gốc có bảy nhãn (\vi{INTRO}, \vi{DEMO}, \vi{BENEFIT}, \vi{PRICE\_DEAL}, \vi{CTA}, \vi{QA}, \vi{FILLER}), gán theo luật ưu tiên: có số giá hoặc ưu đãi thì \vi{PRICE\_DEAL}; đang thao tác trên camera thì \vi{DEMO}; đọc hoặc trả lời câu hỏi thì \vi{QA}; nói tác dụng thì \vi{BENEFIT}; hối thúc mua không kèm số thì \vi{CTA}; mô tả sản phẩm thì \vi{INTRO}; còn lại \vi{FILLER}.
+
+Hệ thống dùng \emph{ba nhóm}: \textsc{ban} (giới thiệu, thao tác, công dụng), \textsc{gia\_chot} (giá, chốt đơn) và \textsc{khac} (hỏi đáp, ngoài lề). Lý do là nghiệp vụ: shop dùng pha cho ba việc (cắt clip, xem host đã báo giá chưa, tô màu lời host) và cả ba chỉ cần ba nhóm; mặt khác highlight với bảy pha không tốt hơn (Hit@0,5 là 63\% với bảy pha, 63\% và 66\% với ba nhóm). Cần nói thẳng: macro-F1 ba nhóm (0,815) cao hơn bảy pha (0,61) phần lớn vì bài ít lớp hơn, không phải vì mô hình tốt hơn; và nhóm \vi{DEMO} chỉ chiếm 4\% số câu test, F1 0,33 ở mọi cách gộp, nên chỉ được giấu trong \textsc{ban}.
+
+\subsection{Chia tập huấn luyện và kiểm tra}
+Dữ liệu chia theo shop để mô hình không học thuộc cách nói của chính shop bị chấm (Bảng~\ref{tab:chia}). Test gồm 5 shop thuộc 5 ngành, mỗi shop một phiên (prettyskin, bibomart, yody, locknlock, ugreen). Bốn phiên khác của các shop test để riêng, không dùng cho train lẫn test. Với các khâu LLM (tách món, thẻ món, chấm clip) không có việc ``học'', hai tập được gọi theo mục đích dùng: \emph{tập phát triển} (phía train: đọc lỗi, sửa prompt, dò cấu hình) và \emph{tập kiểm tra giữ riêng} (phía test: chỉ chạy cấu hình đã chọn).
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{0.82\textwidth}{lrrrr}
+\toprule
+Phía & Số shop & Bản nhãn & Số câu & Số món\\
+\midrule
+Train & 12 & 36 & 12.226 & 285\\
+Test (kiểm tra giữ riêng) & 5 & 9 & 3.884 & 71\\
+Để riêng (cùng shop với test) & 2 & 4 & 1.367 & 32\\
+\bottomrule
+\end{tabularx}
+\caption{Chia tập theo shop. Không shop nào nằm ở cả hai phía. Chín phiên gần như không bán hàng chỉ dùng để học pha, không dùng khi học hay chấm tách món và highlight.}
+\label{tab:chia}
+\end{table}
+
+\subsection{Thước đo}
+Pha: macro-F1 ba nhóm. Tách món: F1 của \emph{biên đầu món} với dung sai $\pm 15$ và $\pm 30$ giây (tập kiểm tra có 90 biên), cùng số món ghép được với món đoán. Thẻ món: tên đúng theo nghĩa, do giám khảo là một LLM khác hãng (Claude Sonnet 5) chấm, kèm Gemini chấm để đối chiếu; công dụng F1 theo nghĩa; câu trích giá có thật trong lời host. Clip: Hit@0,5, tức clip đề xuất có tIoU với clip nhãn từ 0,5 trở lên; và \emph{độ phủ} khi đưa mọi clip Đạt và Tạm (món có ít nhất một clip trùng clip nhãn). Vì đưa nhiều clip thì dễ trúng hơn, mọi số độ phủ luôn ghi kèm số clip mỗi món.
+
+%--------------------------------------------------------------------------------------------------
+\section{Phương pháp và lộ trình}
+\subsection{Kiến trúc tổng thể}
+Hình~\ref{fig:kt} mô tả đường đi của một phòng live. Nguồn vào là link TikTok Live, hoặc video có sẵn, video tải lên, link Google Drive, hoặc phát lại một phiên đã quay (để demo và kiểm thử). Sự kiện vào Kafka (chín topic: sáu topic đầu vào \vi{sessions}, \vi{sentences}, \vi{comments}, \vi{viewers}, \vi{shop\_events}, \vi{engagement} và ba topic kết quả \vi{phase}, \vi{products}, \vi{clips}; sáu partition, giữ bảy ngày, phân luồng theo mã phòng). Bốn job Spark Structured Streaming đọc và ghi PostgreSQL 16; hai job cần LLM đi qua một cổng chung. Một container riêng cắt clip bằng ffmpeg. Trang web đọc PostgreSQL và nhận thay đổi qua Server-Sent Events. Khi phòng kết thúc, một DAG Airflow dựng báo cáo.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize, node distance=6mm and 7mm,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=8.5mm, inner sep=3pt, fill=white},
+  src/.style={box, fill=blue!7}, proc/.style={box, fill=orange!12}, store/.style={box, fill=green!9}, llm/.style={box, fill=red!8},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[src] (src) at (0,0) {Phòng TikTok Live\\ hoặc video có sẵn};
+\node[src] (asr) at (0,-1.6) {ASR Gipformer (CPU)\\ cắt câu ở chỗ lặng};
+\node[proc] (kafka) at (3.5,0) {Kafka\\ 9 topic};
+\node[proc] (spark) at (7.1,0) {Spark Streaming\\ J1 pha $\cdot$ J2 tách món\\ J3 thẻ + clip $\cdot$ J4 thống kê};
+\node[store] (pg) at (11.0,0) {PostgreSQL 16\\ 9 bảng};
+\node[proc] (gate) at (7.1,-1.6) {Cổng LLM chung\\ 5 lớp kiểm soát};
+\node[llm] (gem) at (3.5,-1.6) {Gemini 3 Flash\\ (khoá riêng)};
+\node[proc] (exp) at (11.0,-1.6) {Xuất clip\\ ffmpeg, $-14$ LUFS};
+\node[proc] (api) at (11.0,1.7) {FastAPI + SSE\\ cổng mã truy cập};
+\node[src] (web) at (7.1,1.7) {Trang web\\ video, heatmap, thẻ món};
+\node[store] (air) at (3.5,1.7) {Airflow\\ báo cáo cuối phiên};
+\draw[arr] (src) -- (kafka);
+\draw[arr] (src) -- (asr);
+\draw[arr] (asr.north east) -- (kafka.south west);
+\draw[arr] (kafka) -- (spark);
+\draw[arr] (spark) -- (pg);
+\draw[arr] (spark) -- (gate);
+\draw[arr] (gate) -- (gem);
+\draw[arr] (pg) -- (exp);
+\draw[arr] (pg) -- (api);
+\draw[arr] (api) -- (web);
+\draw[arr] (pg.north west) -- ++(0,0.55) -| (air.south);
+\end{tikzpicture}
+\caption{Kiến trúc hệ thống. Chín container Docker Compose: kafka, kafka-ui, postgres, spark, export, api, airflow, ingest, dashboard. Trang web chỉ đọc PostgreSQL và không gọi mô hình.}
+\label{fig:kt}
+\end{figure}
+
+\subsection{ASR: hai bộ nhận dạng, mỗi bộ một chỗ}
+Dữ liệu huấn luyện được chép bằng Silero VAD và PhoWhisper-large \cite{phowhisper} trên GPU T4 (khoảng 19 lần thời gian thực), sau đó thêm dấu câu bằng vibert-capu và cắt lại câu theo nghĩa. Khi live, hệ thống cần chạy trên CPU nên dùng Gipformer 68M (ONNX, qua sherpa-onnx), khoảng 12 lần thời gian thực, với chuỗi dynaudnorm, VAD, Gipformer, cắt câu ở chỗ lặng từ 1 giây hoặc khi câu dài 18 giây. Chuẩn hoá âm lượng trước VAD là quyết định quan trọng: phòng CeraVe lúc 22h30 chỉ đạt $-44$ LUFS và 10 phút live chỉ ra 7 câu; thêm dynaudnorm thì cùng đoạn ra đủ lời host mà tiếng bình thường không bị hại (2.341 từ so với 2.294 từ khi không lọc). Bộ ASR tự bật lại khi TikTok cắt kết nối riêng của nó. Bảng~\ref{tab:asr} so hai bộ trên cùng nhãn test: ngang nhau ở mọi khâu. Chưa đo WER của cả hai bộ; chất lượng được đo gián tiếp qua các khâu sau.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{0.9\textwidth}{Xrr}
+\toprule
+Cùng nhãn test & PhoWhisper & Gipformer\\
+\midrule
+Pha ba nhóm, macro-F1 & 0,815 & 0,813\\
+Tách món $\pm15$ / $\pm30$ giây$^{*}$ & 0,69 / 0,79 & 0,71 / 0,81\\
+Highlight Hit@0,5$^{*}$ & 44\% & 45\%\\
+Tốc độ so với thời gian thực & $\approx\times19$ (GPU T4) & $\times12$ (CPU)\\
+\bottomrule
+\end{tabularx}
+\caption{So sánh hai bộ ASR. $^{*}$Đo với cấu hình cũ (Qwen tách món, highlight dùng pha bảy nhóm). Mô hình pha đang chạy đọc chữ Gipformer đạt 0,809 (đo ngày 17/12).}
+\label{tab:asr}
+\end{table}
+
+\subsection{Mô hình pha: năm PhoBERT cộng LightGBM}
+Mỗi câu được ghép với hai câu trước và hai câu sau, tách từ bằng underthesea, rồi đưa vào PhoBERT-base-v2 \cite{phobert}. Nhóm huấn luyện \emph{năm} mô hình, mỗi mô hình bỏ một nhóm shop (chọn trên tập dev: 0,770 so với 0,744 của một mô hình học cả train). Xác suất dự đoán chéo của PhoBERT cho câu train, cùng 47 đặc trưng, là đầu vào của một LightGBM \cite{lightgbm} 50 vòng. Đặc trưng thêm gồm xác suất PhoBERT của câu và ba câu mỗi bên; số, từ giá, từ kêu chốt, từ hỏi đáp, tốc độ nói; số comment; đổi ghim; vị trí câu trong món.
+
+Khi chạy online, job J1 gom ngữ cảnh $\pm2$ câu (chờ quá 20 giây thì tự xuất), lấy trung bình xác suất năm mô hình và hiển thị ngay nhãn tạm. LightGBM cần biết vị trí câu trong món nên chỉ chạy ở J3 khi món đóng, và cho nhãn cuối. PhoBERT được nạp một lần trong driver Spark; bản đầu nạp lại ở mỗi micro-batch nên rất chậm.
+
+\subsection{Tách món bằng LLM theo khúc 300 giây}
+Vì ghim giỏ không có tên món, nhóm dùng LLM đọc lời host. Đầu vào mỗi lượt là một khúc 300 giây (mã câu, mốc giờ, chữ, dòng \vi{[ghim Gk]} khi đổi ghim) cùng danh sách món đã gặp, món đang bán cuối khúc trước và 8 câu cuối khúc trước; đầu ra là số món cho từng câu (0 là ngoài lề). Đoạn một món dài hơn 240 giây được soát lại bằng một lượt LLM thứ hai chỉ với đoạn đó; đoạn ngắn hơn 30 giây gộp vào món trước. J2 giữ trạng thái theo từng phòng và phát các sự kiện mở, đóng, quay lại và kết thúc món; host quay lại món cũ thì món lên phiên bản mới và clip của bản cũ không xuất. Chọn xử lý theo khúc thay vì đọc cả cửa sổ vì cách sau phải thấy phần tương lai nên không chạy được khi live; đổi lại mất khoảng 0,05 F1 ở $\pm15$ giây (đo trên Qwen), và thẻ món ra sau khoảng 3--6 phút.
+
+\subsection{Thẻ món và chọn một giá chốt}
+Với mỗi món đóng, Gemini 3 Flash (prompt v7) điền tên, hãng, ngành, giá gốc, giá bán, công dụng, một \vi{price\_hint} (lời host về giá khi chưa có con số chắc), \vi{sale\_quote} (câu báo giá chép nguyên văn) và \vi{prices} (mọi mức giá host đã nói, kèm loại giá và câu trích). Code kiểm sau LLM: tìm câu trích trong lời host, thấy thì gắn mốc giờ, không thấy thì gắn cờ ``nghe lại''; với mỗi công dụng, tìm một đến ba câu host trùng chữ nhiều nhất (sau khi chuẩn hoá số bằng chữ và các từ kỹ thuật hay bị ASR làm méo), dưới ngưỡng 0,4 thì gắn cờ. Cờ ghi ``chưa thấy trong lời host, nghe lại'' chứ không ghi ``bịa'': đọc tay các công dụng bị cờ, khoảng một nửa là ý đúng nhưng chữ khác.
+
+Chọn đúng \emph{một giá chốt} là phần khó nhất: host nói giá gốc, giá voucher, giá theo size, giá ghim và giá ước chừng. Trên tập kiểm tra, 15/18 món host nói từ hai mức giá trở lên. Vì vậy báo cáo và trang web hiển thị thêm danh sách mọi mức giá host nói, để shop đối chiếu với giá hệ thống chọn.
+
+\subsection{Chọn clip: công thức xếp hạng, LLM dẫn chứng, code tính mức}
+Ứng viên là mọi cửa sổ 30--90 giây bắt đầu và kết thúc ở biên câu, nằm trọn trong đoạn món. Điểm xếp hạng là một công thức không huấn luyện (số giây đang bán theo pha, có câu báo giá, bắt đầu ở đầu đoạn món, tránh câu ngoài lề ở hai đầu, không cắt ngang câu báo giá), trọng số chỉnh trên tập phát triển. Nhóm không huấn luyện mô hình chọn clip vì chỉ có 251 món có nhãn ở tập phát triển và công thức kiểm được bằng nhãn pha. Sau đó Gemini 3 Flash (suy nghĩ ở mức tối thiểu) \emph{chỉ ra mã các câu bằng chứng} (nói tên món, công dụng, giá, kêu chốt, lạc đề, mở, kết), còn \emph{code tính mức} Đạt, Tạm hoặc Chưa đạt theo một thang điểm viết sẵn. Thiết kế này tách phán đoán khỏi chấm điểm: khi để LLM tự cho điểm, 17 clip được xếp Đạt nhưng người chấm chỉ đồng ý 10; với cách hiện tại, 6 clip Đạt và người chấm đồng ý cả 6 (kiểm với một người, trên 22 clip). Hạ mức suy nghĩ làm token ra mỗi clip giảm từ khoảng 3.400 xuống khoảng 260. Shop nhận mọi clip Đạt và Tạm, gom theo lần bán; món không có clip nào thì nhận một clip ghi ``chưa đạt''.
+
+\subsection{Kiểm soát quanh LLM}
+Hệ thống là một pipeline cố định, không phải agent: mỗi việc có đầu vào và đầu ra biết trước. LLM chỉ làm ba việc (tách món, điền thẻ, chấm clip), và quanh mỗi việc code kiểm lại bằng lời host thật hoặc luật viết sẵn; không lớp nào gọi thêm LLM (Bảng~\ref{tab:lop}).
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{lXX}
+\toprule
+Lớp & Code kiểm gì & Số đo\\
+\midrule
+1. Đọc JSON & Tìm khối JSON, chuẩn hoá kiểu từng ô; hỏng thì thẻ trống hoặc giữ món đang chạy & 1.963/1.963 thẻ đọc được; tách món hỏng 4/301 khúc\\
+2. Câu trích giá & Tìm câu báo giá trong lời host; thấy thì mốc giờ, không thì cờ ``nghe lại'' & Có thật 83/83 (phát triển), 20/20 (kiểm tra)\\
+3. Câu nguồn công dụng & 1--3 câu host trùng chữ nhiều nhất; dưới 0,4 thì cờ & Công dụng của Gemini v7 có nguồn 87\% / 89\%; AUC $\approx$ 0,95\\
+4. Chấm clip & LLM chỉ ra mã câu bằng chứng, code tính điểm & 22 clip: 6 Đạt, người chấm đồng ý cả 6\\
+5. Cổng LLM chung & 16 lượt cùng lúc mỗi nhà cung cấp, ưu tiên tách món, timeout 60 giây, dự phòng, ghi tiền & Chạy liền 6,4 giờ: 388 lượt, 0 lỗi\\
+\bottomrule
+\end{tabularx}
+\caption{Năm lớp kiểm soát quanh LLM. Lớp 3 so chữ, không so nghĩa: host nói cùng ý bằng chữ hoàn toàn khác thì không bắt được.}
+\label{tab:lop}
+\end{table}
+
+\subsection{Xử lý luồng và điều phối}
+Job J3 chỉ chạy khi món đóng nên chi phí LLM theo số món và số lần host quay lại, còn J2 tính theo thời gian. J4 tính thống kê phòng theo cửa sổ 1 phút và cửa sổ trượt 5 phút. Một bài học kỹ thuật: ban đầu J4 dùng watermark chung, mà $t$ tính từ lúc mở phòng, nên sau một phòng dài 6,4 giờ mọi tin của phòng mới bị coi là trễ và bị bỏ; nhóm bỏ watermark (trạng thái chỉ khoảng sáu dòng mỗi phòng-phút) và có test chạy chính hàm của J4 trên Spark để tránh lặp lại. Airflow chỉ lo vòng đời sau khi phòng kết thúc, gồm năm task nối tiếp: kiểm dịch vụ, phát lại (bỏ qua khi không cần), chờ và dựng báo cáo, kiểm tiền LLM so với số proxy báo về, và đẩy báo cáo cùng clip lên Drive; một script nghe sự kiện \vi{end} trên \vi{live.sessions} tự tạo run \vi{room\_end\_<phòng>}.
+
+%--------------------------------------------------------------------------------------------------
+\section{Cập nhật lớp ứng dụng}\label{sec:app}
+Phần này mô tả đợt cập nhật cuối. Mục tiêu: người dùng ngoài nhóm tự dùng được mà không cần hỏi, và không có lỗi bất ngờ khi thuyết trình.
+
+\subsection{Giao diện kiểu trang xem video}
+Nhóm thiết kế lại trang theo bố cục quen thuộc của các trang xem video (Hình~\ref{fig:ui}), nhìn từ phía chủ shop: trình phát ở giữa (video dọc 9:16 trên nền mờ), thanh tua ngay dưới có biểu đồ độ nóng, tiêu đề cùng chỉ số, rồi danh sách món và clip; cột phải có ba thẻ: lời host (tô màu theo pha, bấm một câu để nhảy tới đoạn đó), comment, và tình trạng hệ thống. Các thay đổi về trải nghiệm:
+\begin{itemize}
+\item \textbf{Màn chào và chạy thử một chạm.} Khi chưa có buổi live nào, trang hiện ba lựa chọn (chạy video có sẵn, dán link TikTok, tải video lên) và ba bước. Khi đã có dữ liệu, trang tự mở phòng đáng xem nhất (phòng đang chạy, hoặc phòng đã xong có nhiều món nhất).
+\item \textbf{Ngôn ngữ cho chủ shop.} Nhãn pha kỹ thuật được thay bằng ``Giới thiệu, công dụng'', ``Giá, chốt đơn'', ``Khác''; có hộp thoại hướng dẫn một phút và giải thích nhãn ``nghe lại''; một dòng nhắc ở lần dùng đầu tiên.
+\item \textbf{Độ bền khi thuyết trình.} Mọi lỗi mạng hoặc máy chủ thành câu tiếng Việt kèm cách xử lý; mất kết nối SSE thì hiện dải báo, tự nối lại và lấy lại snapshot để không thiếu câu, món, clip; thư viện hls.js được đặt trong repo thay vì tải từ CDN; không dùng phông ngoài; nút mở phòng bị khoá trong lúc phòng khởi động để tránh bấm đúp.
+\item \textbf{Hiển thị danh sách mức giá host nói} ngay trên thẻ món (trước đây chỉ có trong báo cáo HTML), đúng điều đã ghi ở phần hướng phát triển.
+\item \textbf{Trợ năng và màn hình hẹp:} bố cục một cột dưới 1180 px, nhãn \vi{aria}, điều hướng bàn phím trên thanh tua, tôn trọng \vi{prefers-reduced-motion}, chế độ tối.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{hinh/ui_trang_xem.png}
+\caption{Trang xem phòng live (bản dựng bằng dữ liệu minh hoạ của máy chủ giả, không phải phiên thật; video là ảnh thử). Trên cùng là thanh chọn phòng và nút Mở phòng; dưới trình phát là biểu đồ độ nóng với dải pha và các chương theo món; cột phải là lời host tô màu theo pha.}
+\label{fig:ui}
+\end{figure}
+
+\subsection{Biểu đồ độ nóng và dữ liệu hành vi người xem}
+Thanh tua có một biểu đồ vùng theo phút, tương tự phần ``đoạn được xem lại nhiều nhất'' của các trang video, ghép với dải pha và các chương theo món. Với phút $m$ có $c_m$ comment và $v_m$ người xem trung bình (lấy từ bảng \vi{room\_stats} do J4 tính), độ nóng là
+\begin{equation}
+h_m = 0{,}6\,\frac{c_m}{\max_j c_j} + 0{,}4\,\frac{v_m-\min_j v_j}{\max_j v_j-\min_j v_j},
+\label{eq:heat}
+\end{equation}
+chuẩn hoá trong riêng từng buổi live, nên chỉ so được các phút của cùng một buổi. Từ đó trang rút ra hai thông tin:
+\begin{itemize}
+\item \textbf{Khoảnh khắc nóng:} tối đa ba cực đại địa phương có $h_m\ge0{,}55$, cách nhau ít nhất 180 giây. Mỗi mục ghi mốc giờ, món đang bán, số comment mỗi phút so với trung bình cả buổi, thay đổi người xem so với phút trước, và câu host đang nói (ưu tiên câu thuộc nhóm giá và chốt đơn); bấm vào thì nhảy tới đoạn đó.
+\item \textbf{Mức tương tác theo món:} $L_p=\bar c_p/\bar c$ với $\bar c_p$ là số comment mỗi phút trong khoảng bán món $p$ và $\bar c$ là trung bình cả buổi. Chỉ hiện khi có ít nhất 1,5 phút dữ liệu của món, cả buổi có từ 8 comment, và $|L_p-1|\ge0{,}15$.
+\end{itemize}
+Trọng số 0,6 và 0,4 trong (\ref{eq:heat}) là lựa chọn thiết kế, không được ước lượng từ dữ liệu, và hệ thống không có số đơn hàng để kiểm chứng. Vì vậy trang ghi rõ đây là \emph{mức tương tác, không phải đơn hàng}. Cũng cần nói thẳng: thí nghiệm trước đó của nhóm cho thấy comment và người xem \emph{không} là tín hiệu để chọn clip (hạng của clip nhãn quanh 0,5; lọc theo phân vị người xem làm mất clip tốt, Hit@1 giảm từ 80\% xuống 65\% trên tập phát triển). Do đó biểu đồ độ nóng chỉ dùng để chủ shop định hướng sự chú ý, \emph{không} tham gia xếp hạng clip.
+
+\subsection{Cổng truy cập, giới hạn tải và đường lùi LLM}
+Máy chủ gốc được viết cho một máy demo: ai mở được trang là bấm được ``Mở phòng'', tức là tốn tiền LLM và chạy tiến trình trên máy. Khi mở cho người ngoài, nhóm thêm một lớp bảo vệ (mô-đun \vi{guard}):
+\begin{itemize}
+\item \textbf{Mã truy cập chung} (\vi{LIVECLIP\_ACCESS\_CODE}). Khi được đặt, mọi trang và API đòi cookie đăng nhập; cookie là HMAC-SHA256 của mã, không lưu mã. Nhập sai quá 8 lần trong 10 phút thì khoá theo địa chỉ IP; đường chuyển hướng sau đăng nhập chỉ nhận đường dẫn nội bộ.
+\item \textbf{Giới hạn tải:} tối đa 2 phòng chạy cùng lúc, tối đa 30 phút cho một phòng live (``đến khi live tắt'' bị đưa về mức trần vì kênh live 24/7 sẽ chạy mãi và tốn tiền), và trần dung lượng video tải lên.
+\item \textbf{Đường lùi LLM bằng khoá riêng.} Trước đây ba khâu LLM gọi Gemini qua Kaggle Model Proxy (công cụ benchmark, khoá hết hạn mỗi giờ). Nay gọi thẳng API Google bằng khoá riêng, và thẻ món có thêm đường lùi sang Gemini 3.1 Flash-Lite khi cổng thấy ba lỗi trong hai phút; trước đây chỉ có đường lùi sang mô hình của trường mà máy chạy không có khoá. Khoá nằm ngoài git, trong thư mục \vi{data/.secrets}.
+\end{itemize}
+
+\subsection{Triển khai cho người dùng thử}
+Do hệ thống cần khoảng 12 GB RAM cho Docker (Kafka, Spark với PhoBERT, PostgreSQL), nhóm triển khai trên máy của nhóm và đưa ra Internet bằng Cloudflare Tunnel. Lớp phủ \vi{compose.public.yml} chỉ cho container \vi{api} đi qua tunnel; Kafka UI, Spark UI, Airflow UI, Dashboard, PostgreSQL và Kafka chỉ nghe địa chỉ 127.0.0.1 vì các dịch vụ này không có đăng nhập. Hai script hỗ trợ: \vi{preflight.py} kiểm cấu hình, khoá, trọng số, phiên bản Docker Compose, RAM và trạng thái các container; \vi{smoke\_test.py} đi từ ngoài vào qua đường đăng nhập, trang, danh sách phòng, snapshot, SSE, tải clip có Range, và tuỳ chọn mở một phòng chạy thử tới khi có món đầu tiên. Bảng~\ref{tab:kt} ghi rõ phần nào đã kiểm.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{Xll}
+\toprule
+Phần & Đã kiểm & Cách kiểm\\
+\midrule
+Giao diện mới: bố cục, biểu đồ độ nóng, hộp thoại, màn hình hẹp & Có & Chromium, máy chủ giả, 6 tình huống, không lỗi JS\\
+Cổng mã truy cập, khoá đăng nhập sai, giới hạn phòng, phút, upload & Có & 4 test tự động\\
+Lớp phủ compose: chỉ \vi{api} ra tunnel, cổng khác chỉ 127.0.0.1 & Có & \vi{docker compose config}\\
+Đường lùi LLM của thẻ món & Có (giả lập) & Test cổng LLM với hàm gọi giả\\
+Smoke test đăng nhập, SSE, tài nguyên tĩnh & Có & Chạy với máy chủ giả có bật mã truy cập\\
+Stack thật (Kafka, Spark, PhoBERT) với giao diện mới & \textbf{Chưa} & Cần máy nhóm có dữ liệu và trọng số\\
+Gọi Gemini bằng khoá riêng ở cả ba khâu & \textbf{Chưa} & Cần khoá, chưa có trong môi trường phát triển\\
+Cloudflare Tunnel từ mạng ngoài & \textbf{Chưa} & Cần chạy trên máy nhóm\\
+\bottomrule
+\end{tabularx}
+\caption{Hiện trạng kiểm chứng của đợt cập nhật ứng dụng tại thời điểm viết báo cáo. Các dòng ``Chưa'' là bước chạy thật đầu tiên trên máy nhóm trước buổi thuyết trình.}
+\label{tab:kt}
+\end{table}
+
+%--------------------------------------------------------------------------------------------------
+\section{Kết quả thực nghiệm}
+Mọi số dưới đây ghi kèm điều kiện đo. Tập kiểm tra nhỏ (71 món; một món $\approx$ 1,4 điểm phần trăm, một biên đầu món $\approx$ 1 điểm), nên chênh nhỏ hơn 1--2 món coi là nhiễu.
+
+\subsection{Mô hình pha}
+Trên 3.884 câu của năm shop test (chữ PhoWhisper), Naive Bayes dùng $\pm1$ câu đạt 0,72; PhoBERT trung bình năm mô hình 0,785; PhoBERT cộng LightGBM 0,815 (Hình~\ref{fig:pha}). Hiệu của LightGBM so với PhoBERT là $+0{,}030$, khoảng tin cậy $[+0{,}013,\,+0{,}054]$, và dương ở cả 5/5 phiên. Phần lớn lợi ích đến từ việc đọc lại xác suất PhoBERT của câu và các câu lân cận (gain khoảng 90\%); trên shop lạ PhoBERT đoán nhóm \textsc{khac} quá tay (train có 44\% câu \textsc{khac}, test 27\%), và LightGBM nâng precision của nhóm này từ 0,65 lên 0,82. Khi đổi sang chữ Gipformer như lúc live, hệ thống còn 0,809 và hiệu của LightGBM chỉ còn $+0{,}010$ với khoảng $[-0{,}008,\,+0{,}033]$, tức không còn chắc chắn; nhóm chưa tìm ra lý do. Khoảng tin cậy rộng vì test chỉ có 5 phiên; kiểm chéo bỏ từng shop chỉ cho $+0{,}013$, nên mức hơn thật của LightGBM có lẽ khoảng $+0{,}01$ đến $+0{,}03$.
+
+\begin{figure}[t]
+\centering\includegraphics[width=0.92\textwidth]{hinh/fig_pha.pdf}
+\caption{Mô hình pha trên test 5 shop (3.884 câu, chữ PhoWhisper). (a) Macro-F1 ba nhóm; (b) hiệu macro-F1 của LightGBM so với PhoBERT theo từng phiên.}
+\label{fig:pha}
+\end{figure}
+
+\subsection{Tách món}
+Trên tập kiểm tra giữ riêng (90 biên), đoán ngẫu nhiên cùng số biên đạt F1 0,12 và 0,24; dựa vào đổi ghim giỏ đạt 0,34 và 0,47; Qwen3.8-27B với soát 240 giây đạt 0,69 và 0,79 (ghép 64/71 món); Gemini 3 Flash với cùng cấu hình đạt 0,73 và 0,84 (ghép 66/71 món) ở dung sai $\pm15$ và $\pm30$ giây (Hình~\ref{fig:tm}). Gemini được chọn trên tập phát triển (0,75 và 0,81 so với 0,67 và 0,75 của Qwen). Cần nói rõ hai điều: chênh dưới khoảng 0,05 coi là nhiễu với 90 biên; và lưới cấu hình (độ dài khúc, ví dụ mẫu, số câu mang theo) được chọn theo số gộp của hai tập nên số tách món trên tập kiểm tra không còn hoàn toàn giữ riêng. Lỗi chính còn lại là gộp hai món liền nhau cùng loại (sữa Metacare và Pediasure ở Bibomart); lỗi này kéo cả thẻ món lẫn highlight.
+
+\begin{figure}[t]
+\centering\includegraphics[width=0.78\textwidth]{hinh/fig_tachmon.pdf}
+\caption{F1 biên đầu món trên tập kiểm tra giữ riêng (90 biên).}
+\label{fig:tm}
+\end{figure}
+
+\subsection{Thẻ món và giá}
+Với đoạn món theo nhãn (coi như tách món đúng), tên đúng đạt 87\% theo Sonnet 5 chấm (89\% theo Gemini chấm; đúng hoặc gần đúng 99\%), công dụng F1 theo nghĩa 0,84, ngành 97\%, hãng 85\%, và 20/20 câu trích giá có thật trong lời host (83/83 ở tập phát triển). Hai giám khảo khớp 86\% số món ($\kappa=0{,}47$). Khi chạy cả chuỗi (Gemini tự tách món, Gemini v7 làm thẻ, Sonnet chấm), tên đúng còn 82\% và 66/71 món ghép được, tức phần tụt gần như hoàn toàn do tách món; công dụng F1 còn 0,74. Điều này cho thấy tách món là khâu kéo các khâu sau xuống nhiều nhất.
+
+Với giá chốt (Hình~\ref{fig:gia}), lấy số tiền host nói sau cùng chỉ đúng 39/81 món ở tập phát triển và 4/18 ở tập kiểm tra cả chuỗi; Gemini v7 đúng 67--68/81 và 10--12/18. Giá dao động giữa các lần gọi cùng đầu vào (cả chuỗi: 10, 11, 12, 11, 10 trên 18; đoạn nhãn: 14, 13, 11, 11, 11), nên nhóm báo ``khoảng 11--14/18'' và không coi 14 xuống 10 là một mức giảm. Về tính trung thực của số: 315/329 mức giá có số tiền nói nguyên văn trong câu được trích; 12 mức là LLM đọc chữ ASR méo hoặc đổi giá ước chừng ra số; 2 mức không có trong lời host. Tập kiểm tra của thẻ món đã được chạy ba lần cho các phiên bản prompt v4, v6, v7 và dùng thêm ba lần ngày 17/12 chỉ để đo, nên số này hơi lạc quan; mọi lựa chọn được chốt trên tập phát triển và sau v7 không chỉnh thêm.
+
+\begin{figure}[t]
+\centering\includegraphics[width=0.85\textwidth]{hinh/fig_gia.pdf}
+\caption{Số món chọn đúng giá chốt: cách đơn giản (số tiền nói sau cùng, không LLM) và Gemini v7. Thanh sai số là khoảng giữa các lần gọi.}
+\label{fig:gia}
+\end{figure}
+
+\subsection{Chọn clip}
+Với món theo nhãn, công thức xếp hạng đạt Hit@0,5 là 66\%, so với 51\% khi lấy 60 giây đầu món và 42\% khi chọn ngẫu nhiên; với món do Gemini tách là 55\%, 44\% và 41\% (Hình~\ref{fig:clip}a). Khi đưa shop mọi clip Đạt và Tạm (khoảng 3,7 clip mỗi món theo nhãn, 3,6 clip khi Gemini tách món), 67/71 món (94\%) có ít nhất một clip trùng clip nhãn hoặc clip nhãn thay thế; chỉ tính clip nhãn chính thì 90\%. Ở cả chuỗi, con số là 58/71 (82\%), chỉ clip nhãn chính 76\% (Hình~\ref{fig:clip}b). Phân tích sự tụt từ 66\% xuống 55\%: trúng 47/71 xuống 39/71, mất 10 món và được 2; mất vì món bị gộp vào món khác (4 món), câu của món không vào món nào (1), đoạn món do Gemini phủ dưới nửa clip nhãn (1), đầu món lệch quá 15 giây (2) và công thức chọn clip khác ở các món lệch ít (2). Cần nhớ rằng Hit@0,5 so với một clip nhãn mỗi món và đưa nhiều clip thì dễ trúng hơn.
+
+\begin{figure}[t]
+\centering\includegraphics[width=0.92\textwidth]{hinh/fig_clip.pdf}
+\caption{Chất lượng clip trên tập kiểm tra giữ riêng (71 món). (a) Hit@0,5 với một clip mỗi món; (b) độ phủ khi đưa mọi clip Đạt và Tạm.}
+\label{fig:clip}
+\end{figure}
+
+\subsection{Hệ thống online}
+\textbf{Đối chiếu với bản offline} (phiên prettyskin\_0922): J1 cho cùng nhãn pha ở 296/296 câu với lệch xác suất không quá $10^{-5}$; J2 ra 17 món so với 15 của offline, 89,6\% số câu cùng món; J3 chạy trên món offline khớp 15/15 món; J4 khớp 42/42 phút có comment. \textbf{Độ ổn định:} phát lại ×1 một phiên CeraVe dài 6 giờ 24 phút chạy liền không treo: 1.451 câu đều có pha, 18 món, 115 clip đều có file, 388 lượt LLM không lỗi, RAM Spark cao nhất khoảng 8,1 GiB (lần chạy này diễn ra trước thẻ v7 nên chỉ nói về độ ổn định, không nói về chất lượng thẻ). \textbf{Độ trễ:} pha ra trễ trung vị 22 giây (p90 27 giây) khi phát lại ×5, và trung vị 32 giây (95\% dưới 43 giây) ở lần chạy liền ×1; khi live thật video HLS trễ khoảng 1 giây còn pha trễ khoảng 19 giây. \textbf{Năng lực:} J1 xử lý 0,61, 1,17 và 1,52 câu mỗi giây với 4, 8 và 12 luồng CPU; một phòng cần khoảng 0,13 câu mỗi giây, nên một máy theo kịp khoảng 6--8 phòng (số ước, chưa chạy thử nhiều phòng song song). \textbf{Airflow:} lần bấm tay ngày 8/12 phát lại prettyskin 2 giờ ở ×5 chạy đủ năm task, ra 932 câu, 17 món, 95 clip và đẩy 195 file (751 MB) lên Drive; chế độ tự động bỏ qua đúng bước phát lại khi chạy phòng thường.
+
+\textbf{Chi phí LLM} khoảng 0,4--0,6 USD mỗi giờ live (Hình~\ref{fig:cp}), tính theo số proxy báo về từ 8/12; chưa có phòng live thật dài đủ 1 giờ, mức 0,6 quy từ hai phòng dài 15--19 phút. Số tiền ghi trước 8/12 thấp hơn thực tế khoảng 3--5 lần vì bảng giá trong cổng LLM lệch, nên nhóm không dùng; script \vi{llm\_cost.py} so tiền đã ghi với tiền proxy tính và sửa số cũ.
+
+\begin{figure}[t]
+\centering\includegraphics[width=0.78\textwidth]{hinh/fig_chiphi.pdf}
+\caption{Chi phí LLM mỗi giờ live theo phòng (phòng từ 8/12). Prettyskin là phát lại một phiên 2 giờ ở ×5.}
+\label{fig:cp}
+\end{figure}
+
+\subsection{Những gì không hiệu quả}
+\begin{itemize}
+\item \textbf{Tách món:} bật suy nghĩ (chạm trần token), biểu quyết nhiều lần (phát triển $+0{,}01$ đến $+0{,}02$, kiểm tra $-0{,}03$), bám ghim giỏ (biên kém đi), khúc gối 60 giây, đổi ngưỡng gộp, đổi sang Sonnet 5; Gemini 3.1 Flash-Lite ngang Qwen nên giữ làm dự phòng. Gộp các món cùng mã giỏ làm ghép kém đi (195 xuống 183 trên 229).
+\item \textbf{Thẻ món:} luật lấy giá thấp nhất (65 so với 67/81); nhiệt độ 0 làm Gemini 3 lặp chữ và bịa giá nhiều hơn; thêm 60 giây lời host quanh đoạn món sửa 2 món nhưng bịa giá tăng; biểu quyết ba lần tăng đoạn nhãn từ 12,0 lên 12,9/18 nhưng cả chuỗi không tăng.
+\item \textbf{Clip:} comment và người xem làm tín hiệu; lọc theo phân vị người xem; bắt đầu clip sớm hơn; dò lại trọng số làm tăng tập phát triển nhưng giảm tập kiểm tra; để Sonnet tự chọn clip (món nhãn 72\% so với 63\%, $p=0{,}29$, và ngang công thức trên món do LLM tách).
+\item \textbf{Pha:} PhoBERT-large không hơn base; bỏ ngữ cảnh kém hơn; thêm comment vào đầu vào chưa phân biệt được; làm mượt Viterbi giảm nhẹ; lượng tử hoá int8 nhanh 1,6 lần nhưng đổi nhãn 12/96 câu; ghép hai bộ chữ ASR cho LLM (cộng 3/71 món, không có ý nghĩa thống kê, token vào tăng 50\%).
+\end{itemize}
+Kết luận chung của các thử nghiệm ngày 17/12: với 71 món kiểm tra, cần thêm dữ liệu có nhãn mới phân biệt được cải tiến thật với nhiễu.
+
+%--------------------------------------------------------------------------------------------------
+\section{Kết luận}
+\subsection{Ưu điểm}
+\begin{itemize}
+\item \textbf{Chạy được khi live, và chạy lâu:} bốn job Spark, Kafka, PostgreSQL chạy liền 6,4 giờ không treo và không lỗi LLM; kết quả online khớp bản offline ở từng khâu.
+\item \textbf{LLM đề xuất, code kiểm:} năm lớp kiểm soát dùng chính lời host làm chuẩn, cờ ``nghe lại'' thay vì kết luận ``bịa'', và tách phán đoán khỏi chấm điểm ở khâu clip.
+\item \textbf{Đo trung thực:} chia tập theo shop, tập kiểm tra giữ riêng, ghi điều kiện đo cho từng số, báo cả các thử nghiệm không hiệu quả.
+\item \textbf{Lớp ứng dụng hoàn thiện:} giao diện dành cho chủ shop với dữ liệu hành vi người xem, cổng truy cập, giới hạn tải và bộ triển khai kèm kiểm tra tự động.
+\end{itemize}
+
+\subsection{Hạn chế và sai sót}\label{sec:gioihan}
+\begin{itemize}
+\item \textbf{Tập kiểm tra nhỏ:} 71 món, 5 phiên; một món $\approx$ 1,4 điểm. Tập kiểm tra của thẻ món đã dùng nhiều lần nên số hơi lạc quan.
+\item \textbf{Tách món kéo các khâu sau:} highlight 66\% xuống 55\%, tên món 87\% xuống 82\% khi Gemini tự tách món.
+\item \textbf{Giá chốt dao động} giữa các lần gọi LLM (11--14/18 trên đoạn nhãn).
+\item \textbf{Chữ live khác chữ train:} chưa đo WER; câu live cắt ở chỗ lặng và chưa có dấu câu; phần lệch do cách cắt câu chưa đo được dù pha vẫn đạt 0,809.
+\item \textbf{Mới chạy trên một máy:} chưa thử nhiều phòng song song, 6--8 phòng là số ước. Phòng mở từ trang là tiến trình con của container \vi{api}, nên khởi động lại \vi{api} là tắt mọi phòng. Airflow dùng SequentialExecutor và sqlite trong container.
+\item \textbf{Đường lùi LLM:} mới kiểm bằng giả lập; chưa từng xảy ra thật trong lúc chạy.
+\item \textbf{Biểu đồ độ nóng} đo tương tác, không phải đơn hàng; trọng số trong công thức (\ref{eq:heat}) chưa được kiểm chứng với số liệu chuyển đổi.
+\item \textbf{Bảo mật:} mã truy cập là một mã chung, không phân quyền từng người; đủ cho nhóm nhỏ, không đủ cho công khai rộng. Dự phòng ``nối lại khi rớt mạng'' của khâu thu thập mới qua kiểm thử giả lập. Khâu \vi{DEMO} của mô hình pha vẫn yếu (F1 0,33).
+\end{itemize}
+
+\subsection{Hướng phát triển}
+(1) Tách hai món cùng loại bán liền nhau, lỗi chính còn lại của tách món. (2) Thêm dữ liệu có nhãn để chọn cấu hình chắc hơn. (3) Đo WER và đo pha trên câu cắt kiểu live. (4) Chạy nhiều phòng song song để đo tải thật. (5) Nếu có số đơn hàng, kiểm chứng trọng số của độ nóng và xem có dùng được để ưu tiên clip hay không; hiện thí nghiệm của nhóm cho thấy chưa.
+
+\subsection{Bài học rút ra}
+\begin{itemize}
+\item \textbf{Khi tín hiệu có cấu trúc rỗng, phải đọc nội dung.} Ghim giỏ không có tên lẫn giá, nên toàn bộ thông tin món nằm ở lời host và cần kiểm chéo bằng chính lời host.
+\item \textbf{Điểm cao hơn không đồng nghĩa mô hình tốt hơn.} Macro-F1 ba nhóm cao hơn bảy pha phần lớn vì bài ít lớp hơn; báo cáo luôn ghi điều kiện đo.
+\item \textbf{Với tập đánh giá nhỏ, ưu tiên cấu hình đơn giản, đã kiểm.} Nhiều cải tiến trông tốt trên tập phát triển nhưng không giữ được trên tập kiểm tra; không báo một mức giảm khi chênh nằm trong dao động giữa các lần gọi.
+\item \textbf{Hệ thống chạy được trên máy một người chưa đủ.} Cần cổng truy cập, giới hạn chi phí, kiểm tra từ ngoài vào và một phương án không phụ thuộc mạng bên ngoài khi thuyết trình.
+\end{itemize}
+
+Phân công theo README của nhóm: Nguyễn Đặng Ân Phước phụ trách bước 1 (thu thập) và bước 3 (ASR) của pipeline dữ liệu; Văn Đức Tân phụ trách bước 2 (kiểm tra, dọn) và bước 4 (cắt câu). % TODO: bổ sung phân công cho phần mô hình, hệ thống online, ứng dụng
+
+\begin{thebibliography}{9}
+\bibitem{phobert} Nguyen, D. Q. and Nguyen, A. T. PhoBERT: Pre-trained language models for Vietnamese. In \emph{Findings of the Association for Computational Linguistics: EMNLP 2020}, 2020.
+\bibitem{phowhisper} Le, T.-T. et al. PhoWhisper: Automatic Speech Recognition for Vietnamese. \emph{ICLR 2024 Tiny Papers}, 2024.
+\bibitem{lightgbm} Ke, G. et al. LightGBM: A Highly Efficient Gradient Boosting Decision Tree. In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2017.
+\bibitem{kafka} Kreps, J., Narkhede, N. and Rao, J. Kafka: a distributed messaging system for log processing. In \emph{NetDB}, 2011.
+\bibitem{spark} Armbrust, M. et al. Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark. In \emph{SIGMOD}, 2018.
+\bibitem{gemini} Gemini Team, Google. Gemini: A Family of Highly Capable Multimodal Models. \emph{arXiv:2312.11805}, 2023.
+\bibitem{cohen} Cohen, J. A coefficient of agreement for nominal scales. \emph{Educational and Psychological Measurement}, 20(1):37--46, 1960.
+\end{thebibliography}
+
+\end{document}

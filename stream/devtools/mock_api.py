@@ -148,8 +148,9 @@ def product_rows(sid: str) -> list[dict]:
 
 
 def stats() -> dict:
-    per = [{"window_start": 60.0 * i, "comments": 6 + (i * 5) % 9, "viewers_avg": 300 + 40 * i, "viewers_max": 400 + 40 * i,
-            "likes": 0, "gifts": 0, "share_ban": .5, "share_gia_chot": .3, "share_khac": .2} for i in range(4)]
+    cm, vw = [6, 19, 8, 12, 24], [310, 395, 360, 380, 470]  # hai đỉnh: lúc báo giá món 1 và món 3
+    per = [{"window_start": 60.0 * i, "comments": cm[i], "viewers_avg": vw[i], "viewers_max": vw[i] + 40,
+            "likes": 0, "gifts": 0, "share_ban": .5, "share_gia_chot": .3, "share_khac": .2} for i in range(5)]
     return {"per_min": per, "viewers_now": 431}
 
 
