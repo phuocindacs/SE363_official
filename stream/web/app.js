@@ -188,10 +188,9 @@ function setupVideo() {
       });
       hls.on(Hls.Events.MANIFEST_PARSED, () => v.play().catch(() => {}));
     } else { v.src = info.url; }
-    v.controls = true;
     if (info.live) v.play().catch(() => {});
   } else if (info.kind === "file") {
-    v.src = info.url; v.controls = true;
+    v.src = info.url;
     v.addEventListener("loadedmetadata", syncReplay, { once: true });
   }
 }
@@ -204,6 +203,32 @@ function syncReplay() {
   if (v.paused) v.play().catch(() => {});
 }
 setInterval(syncReplay, 10000);
+// ---------- always-visible video bar ----------
+const mmss = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+function vbarUpdate() {
+  const v = $("#video");
+  $("#vb-play").classList.toggle("playing", !v.paused);
+  $("#vb-mute").classList.toggle("on", !v.muted);
+  $("#vb-time").textContent = `${mmss(v.currentTime)} / ${mmss(v.duration)}`;
+}
+function vbarInit() {
+  const v = $("#video");
+  ["play", "pause", "timeupdate", "volumechange", "loadedmetadata", "durationchange"].forEach((e) => v.addEventListener(e, vbarUpdate));
+  const seek = (d) => { v.currentTime = Math.max(0, Math.min((v.duration || Infinity) - 0.1, v.currentTime + d)); };
+  const toggle = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  $("#vb-play").addEventListener("click", toggle);
+  $("#vb-back").addEventListener("click", () => seek(-10));
+  $("#vb-fwd").addEventListener("click", () => seek(10));
+  $("#vb-mute").addEventListener("click", () => { soundOn = true; v.muted = !v.muted; });
+  $("#vb-fs").addEventListener("click", () => {
+    const box = $(".theater");
+    if (document.fullscreenElement) document.exitFullscreen(); else if (box.requestFullscreen) box.requestFullscreen();
+  });
+  v.addEventListener("click", toggle);
+  vbarUpdate();
+}
+vbarInit();
+
 // Trình duyệt chỉ cho tự phát khi tắt tiếng. Lần bấm hoặc gõ phím đầu tiên bật tiếng.
 let soundOn = false;
 function unmute() {
@@ -211,7 +236,11 @@ function unmute() {
   const vid = $("#video"); vid.muted = false;
   if (vid.paused && vid.currentSrc) vid.play().catch(() => {});
 }
-["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, unmute, { once: true }));
+["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, function first(e) {
+  // a first tap on the video bar is the user's own sound choice, so do not unmute under it
+  if (e.target && e.target.closest && e.target.closest("#vbar")) return;
+  unmute(); ["pointerdown", "keydown"].forEach((x) => document.removeEventListener(x, first));
+}));
 $("#video").addEventListener("loadedmetadata", () => {
   $("#video").muted = !soundOn;
   const amb = $(".ambient"); if (amb) amb.style.background = "#1b1f27";

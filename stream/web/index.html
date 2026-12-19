@@ -59,6 +59,14 @@
         <div class="screen">
           <video id="video" muted playsinline></video>
           <div class="no-video" id="no-video">Chưa có video cho phòng này</div>
+          <div class="vbar" id="vbar">
+            <button type="button" id="vb-play" aria-label="Phát hoặc tạm dừng" title="Phát / tạm dừng (phím cách)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+            <button type="button" id="vb-back" aria-label="Lùi 10 giây" title="Lùi 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg><span>10</span></button>
+            <button type="button" id="vb-fwd" aria-label="Tiến 10 giây" title="Tiến 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2l5 4-5 4V7a5 5 0 1 0 5 5h2a7 7 0 1 1-7-7z"/></svg><span>10</span></button>
+            <span class="vb-time" id="vb-time">0:00 / 0:00</span>
+            <button type="button" id="vb-mute" aria-label="Bật hoặc tắt tiếng" title="Tiếng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9z"/><path class="i-wave" d="M16 8a5 5 0 0 1 0 8M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="i-x" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button type="button" id="vb-fs" aria-label="Toàn màn hình" title="Toàn màn hình"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z"/></svg></button>
+          </div>
         </div>
       </section>
 
@@ -88,12 +96,7 @@
           </dl>
         </div>
         <p class="now-selling" id="now-selling" hidden>Đang bán <b id="ns-name"></b></p>
-      </section>
-
-      <section class="hot" id="hot" aria-labelledby="hot-h" hidden>
-        <div class="sec-head"><h2 id="hot-h">Khoảnh khắc nóng</h2>
-          <span class="note">Bấm để nhảy tới đoạn đó</span></div>
-        <ol id="hot-list" class="hot-list"></ol>
+        <a class="btn tonal jump" id="jump-clips" href="#products-sec">Xem món và clip ↓</a>
       </section>
 
       <section class="products-sec" id="products-sec" aria-labelledby="prod-h">
@@ -106,6 +109,12 @@
           </span>
         </div>
         <ol id="products" class="products"></ol>
+      </section>
+
+      <section class="hot" id="hot" aria-labelledby="hot-h" hidden>
+        <div class="sec-head"><h2 id="hot-h">Khoảnh khắc nóng</h2>
+          <span class="note">Bấm để nhảy tới đoạn đó</span></div>
+        <ol id="hot-list" class="hot-list"></ol>
       </section>
     </div>
 

@@ -26,6 +26,7 @@ Nhánh `claude/brave-hopper-mixng1` @ 29051d1 cộng các sửa ở lần này. 
 ## Đã sửa
 
 - Logo trang đăng nhập (`stream/api/guard.py`) đổi sang logo xanh như trang chính, bỏ logo đỏ giống YouTube.
+- Video: thanh điều khiển luôn hiện (phát/dừng, lùi/tiến 10 giây, tiếng, toàn màn hình) thay nút gốc chỉ hiện khi rê chuột; khung video không còn bị cắt (khung dọc cao bằng cả trang); nút "Xem món và clip"; khối món và clip đưa lên trên khoảnh khắc nóng; video thấp hơn để thấy clip sớm hơn (`stream/web`).
 
 ## Cần làm tay / chưa kiểm
 
