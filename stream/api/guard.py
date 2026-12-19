@@ -103,15 +103,16 @@ LOGIN_HTML = """<!doctype html><html lang="vi"><head><meta charset="utf-8">
 font:15px/1.5 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif}
 main{width:min(380px,calc(100vw - 32px));border:1px solid var(--line);border-radius:16px;padding:32px 28px}
 .logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:22px;letter-spacing:-.02em;margin-bottom:6px}
-.logo i{width:30px;height:22px;background:var(--red);border-radius:6px;position:relative}
-.logo i::after{content:"";position:absolute;left:12px;top:6px;border:5px solid transparent;border-left:8px solid #fff;border-right:0}
+.logo i{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#0f9d8a,#1a73e8);position:relative;flex:none}
+.logo i::before{content:"";position:absolute;inset:6px;background:linear-gradient(#fff,#fff) 0 55%/3px 40% no-repeat,linear-gradient(#fff,#fff) 50% 50%/3px 100% no-repeat,linear-gradient(#fff,#fff) 100% 45%/3px 60% no-repeat;border-radius:2px}
+.logo b{font-weight:800;color:#0f9d8a}
 p{margin:0 0 18px;color:var(--ink2)}label{display:block;font-size:13px;color:var(--ink2);margin-bottom:6px}
 input{width:100%;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:10px;padding:11px 12px}
 input:focus{outline:2px solid #065fd4;outline-offset:1px}
 button{margin-top:14px;width:100%;font:inherit;font-weight:600;color:#fff;background:#065fd4;border:0;border-radius:999px;padding:11px;cursor:pointer}
 .err{margin-top:12px;color:#d93025;font-size:13.5px}
 </style></head><body><main>
-<div class="logo"><i></i>LiveClip</div>
+<div class="logo"><i></i><span>Live<b>Clip</b></span></div>
 <p>Nhập mã truy cập mà nhóm đã gửi để xem bản dùng thử.</p>
 <form method="post" action="/login"><label for="c">Mã truy cập</label>
 <input id="c" name="code" type="password" autocomplete="current-password" autofocus required>
