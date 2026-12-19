@@ -8,73 +8,104 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=17">
+  <link rel="stylesheet" href="/static/style.css?v=18">
 </head>
 <body>
   <header class="bar">
-    <div class="brand">LiveClip</div>
+    <a class="brand" href="/" aria-label="LiveClip, về trang đầu"><span class="logo" aria-hidden="true"></span>LiveClip</a>
     <label class="room-pick">
       <span class="sr">Chọn phòng</span>
       <select id="room"></select>
     </label>
-    <button class="open-btn" id="open-btn" type="button">Mở phòng</button>
-    <div class="tally" id="tally" data-state="off"><span class="dot"></span><span id="tally-text">Chưa chạy</span></div>
-    <div class="clock" id="clock" title="Vị trí trong buổi live">0:00</div>
-    <dl class="kpis">
-      <div><dt>người xem</dt><dd id="k-viewers">–</dd></div>
-      <div><dt>comment trong phút trước</dt><dd id="k-cpm">–</dd></div>
-      <div><dt>món đã tách</dt><dd id="k-products">–</dd></div>
-      <div><dt>chi phí LLM</dt><dd id="k-cost">–</dd></div>
-    </dl>
+    <div class="bar-end">
+      <button class="help-btn" id="help-btn" type="button" aria-label="Cách dùng">?</button>
+      <button class="open-btn" id="open-btn" type="button">+ Mở phòng</button>
+    </div>
   </header>
 
-  <main class="grid">
-    <section class="stage" aria-label="Video buổi live và comment">
-      <div class="screen">
-        <video id="video" muted playsinline></video>
-        <div class="no-video" id="no-video">Chưa có video cho phòng này</div>
-      </div>
-      <p class="now-selling" id="now-selling" hidden>Đang bán <b id="ns-name"></b></p>
-      <div class="chat">
-        <div class="col-head">
-          <h2>Comment người xem</h2>
-          <span class="note" id="c-count">Chưa có comment</span>
+  <section class="welcome" id="welcome" hidden>
+    <h1>Chào mừng đến LiveClip</h1>
+    <p>Xem một buổi livestream bán hàng được tách món, gắn câu báo giá và cắt sẵn clip highlight, ngay khi buổi live đang chạy.</p>
+    <ol class="steps">
+      <li><button type="button" data-start="local"><b>1. Phát lại một video có sẵn</b><span>Cách dễ nhất để thử. Chọn một phiên đã quay, hệ thống chạy như đang live.</span></button></li>
+      <li><button type="button" data-start="upload"><b>2. Tải video của bạn lên</b><span>File mp4 hoặc link Google Drive.</span></button></li>
+      <li><button type="button" data-start="live"><b>3. Theo dõi một phòng TikTok live</b><span>Dán link phòng đang live, hệ thống xử lý theo thời gian thực.</span></button></li>
+    </ol>
+  </section>
+
+  <main class="watch" id="watch">
+    <div class="primary-col">
+      <section class="stage" aria-label="Video buổi live">
+        <div class="screen">
+          <video id="video" muted playsinline></video>
+          <div class="no-video" id="no-video">Chưa có video cho phòng này</div>
         </div>
+        <div class="title-row">
+          <div class="tally" id="tally" data-state="off"><span class="dot"></span><span id="tally-text">Chưa chạy</span></div>
+          <div class="clock" id="clock" title="Vị trí trong buổi live">0:00</div>
+          <p class="now-selling" id="now-selling" hidden>Đang bán <b id="ns-name"></b></p>
+        </div>
+        <dl class="kpis">
+          <div><dt>người xem</dt><dd id="k-viewers">–</dd></div>
+          <div><dt>comment phút trước</dt><dd id="k-cpm">–</dd></div>
+          <div><dt>món đã tách</dt><dd id="k-products">–</dd></div>
+          <div><dt>chi phí LLM</dt><dd id="k-cost">–</dd></div>
+        </dl>
+      </section>
+
+      <div class="timeline">
+        <canvas id="ribbon" height="92" aria-label="Pha bán hàng, món và người xem theo thời gian"></canvas>
+        <ul class="health" id="health"></ul>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Nội dung buổi live">
+        <button role="tab" id="tab-script" data-panel="script" aria-selected="true">Lời host</button>
+        <button role="tab" id="tab-chat" data-panel="chat" aria-selected="false">Comment <span class="note" id="c-count">Chưa có comment</span></button>
+      </nav>
+
+      <section class="script panel" id="panel-script" aria-label="Lời host">
+        <div class="col-head">
+          <ul class="legend" aria-label="Màu theo pha bán hàng">
+            <li class="k-ban">giới thiệu, công dụng</li>
+            <li class="k-gia">giá, chốt đơn</li>
+            <li class="k-khac">khác</li>
+          </ul>
+          <span class="note small">Bấm một câu để nhảy tới đoạn đó trong video.</span>
+        </div>
+        <ol id="lines" class="lines"></ol>
+        <button id="follow" class="follow" hidden>Về câu mới nhất</button>
+      </section>
+
+      <section class="chat panel" id="panel-chat" aria-label="Comment người xem" hidden>
         <p class="note small">Mới nhất ở dưới. Số bên trái là thời điểm trong buổi live.</p>
         <ol id="comments" class="comments"></ol>
-      </div>
-    </section>
+      </section>
+    </div>
 
-    <section class="script" aria-label="Lời host">
-      <div class="col-head">
-        <h2>Lời host</h2>
-        <ul class="legend" aria-label="Màu theo pha bán hàng">
-          <li class="k-ban">giới thiệu, công dụng</li>
-          <li class="k-gia">giá, chốt đơn</li>
-          <li class="k-khac">khác</li>
-        </ul>
-      </div>
-      <ol id="lines" class="lines"></ol>
-      <button id="follow" class="follow" hidden>Về câu mới nhất</button>
-    </section>
-
-    <section class="shelf" aria-label="Món và clip">
+    <aside class="shelf" aria-label="Món và clip">
       <div class="col-head">
         <h2>Món và clip</h2>
-        <span class="note" id="shelf-hint">Món hiện ra khi host chuyển sang món khác</span>
         <span class="report" id="report" hidden>
           <a id="rep-csv" href="#" download>Tải báo cáo (Excel)</a>
           <a id="rep-html" href="#" target="_blank" rel="noopener">Bản in</a>
         </span>
       </div>
+      <p class="note shelf-hint" id="shelf-hint">Món hiện ra khi host chuyển sang món khác. Mỗi món có các clip highlight để bấm xem.</p>
       <ol id="products" class="products"></ol>
-    </section>
+    </aside>
   </main>
 
-  <footer class="timeline">
-    <canvas id="ribbon" height="92" aria-label="Pha bán hàng, món và người xem theo thời gian"></canvas>
-    <ul class="health" id="health"></ul>
-  </footer>
+  <dialog id="help" aria-labelledby="help-title">
+    <form method="dialog" class="op-close"><button aria-label="Đóng">×</button></form>
+    <h2 id="help-title">Cách dùng LiveClip</h2>
+    <ol class="help-list">
+      <li><b>Mở phòng.</b> Bấm "+ Mở phòng", chọn video có sẵn rồi bấm "Chạy video này". Chờ vài chục giây, phòng tự hiện ra.</li>
+      <li><b>Xem lời host.</b> Màu xanh là giới thiệu, công dụng; màu cam là giá và chốt đơn; màu xám là nói ngoài lề. Bấm một câu để video nhảy tới đó.</li>
+      <li><b>Xem món và clip.</b> Cột bên phải liệt kê từng món với giá. Bấm ô clip để xem, bấm "Giữ" hoặc "Bỏ" để chọn clip.</li>
+      <li><b>Lấy báo cáo.</b> Khi có món, bấm "Tải báo cáo (Excel)" hoặc "Bản in" ở đầu cột bên phải.</li>
+      <li><b>Gặp lỗi?</b> Tải lại trang (F5). Phòng vẫn chạy tiếp, không mất dữ liệu.</li>
+    </ol>
+  </dialog>
 
   <dialog id="opener" aria-labelledby="op-title">
     <form method="dialog" class="op-close"><button aria-label="Đóng">×</button></form>
@@ -131,6 +162,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-  <script src="/static/app.js?v=17"></script>
+  <script src="/static/app.js?v=18"></script>
 </body>
 </html>
