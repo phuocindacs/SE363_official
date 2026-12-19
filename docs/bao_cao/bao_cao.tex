@@ -305,6 +305,20 @@ Với món theo nhãn, công thức xếp hạng đạt Hit@0,5 là 66\%, so v�
 \label{fig:cp}
 \end{figure}
 
+\subsection{Kiểm thử trước khi trình bày}
+Ngày 20/12 nhóm chạy lại toàn bộ hệ thống trên một máy Windows (Docker, 13,6 GB RAM cấp cho Docker) từ nhánh dùng để thuyết trình, với bốn job Spark, Kafka, PostgreSQL, container cắt clip và một Cloudflare Tunnel dạng \emph{quick tunnel}. LLM đi qua proxy Kaggle (Gemini 3 Flash). Video đưa vào là 20 phút đầu của một phiên CeraVe, phát lại ở tốc độ $\times5$.
+
+\textbf{Kết quả.} Hai mươi mốt file kiểm thử không cần stack đều chạy qua (một số bước đối chiếu với bản offline bị bỏ qua vì máy không có trọng số và cache tương ứng). Giao diện kiểm bằng trình duyệt tự động trên bản giả lập qua 17/17 mục, không có lỗi console. Trên hệ thống thật, phòng phát lại cho ra 71 câu, 6 món và 9 file clip sau khoảng 6 phút; món đầu tiên xuất hiện sau 156 giây. Một clip được tải bằng yêu cầu Range (HTTP 206) và \vi{ffprobe} đọc ra dài 35,8 giây. Báo cáo CSV (4,8 KB) và bản in HTML (127 KB) đều tải được. Chi phí LLM của phòng là 0,54 USD, trang không báo lỗi nào. Khi đi qua link tunnel, đăng nhập, danh sách phòng, snapshot và các tệp tĩnh đều chạy đúng.
+
+\textbf{Sai sót tìm thấy.}
+\begin{itemize}
+\item \textbf{Cập nhật trực tiếp qua tunnel:} Cloudflare không hỗ trợ Server-Sent Events trên quick tunnel; yêu cầu SSE trả mã 200 nhưng không nhận được byte nào trong 40 giây (cùng phòng, truy cập trực tiếp nhận 32 KB trong 8 giây). Trang chỉ có SSE chứ không có đường lùi, nên phòng đang chạy qua link ngoài sẽ không hiện thêm câu hay món cho đến khi tải lại. Phòng đã kết thúc vẫn xem bình thường.
+\item \textbf{Khởi động lại API giữa phòng:} tiến trình nhận dạng giọng nói chạy trong container API nên bị dừng theo; phòng dừng ở 9 câu nhưng vẫn ghi trạng thái ``đang chạy'', danh sách job trống. Phòng này không chiếm suất mở phòng mới.
+\item \textbf{Dữ liệu demo:} video mẫu không có comment và người xem, nên biểu đồ độ nóng trống. Clip của một phòng cũ (18/12) không còn file trên máy này.
+\end{itemize}
+
+\textbf{Chưa kiểm.} Khóa đăng nhập sau 8 lần sai và giới hạn phòng thứ ba chỉ được kiểm bằng test đơn vị, chưa thử trên server thật; chưa chạy lặp ba lần như người dùng mới để đo thời gian; chưa thử live TikTok thật.
+
 \subsection{Những gì không hiệu quả}
 \begin{itemize}
 \item \textbf{Tách món:} bật suy nghĩ (chạm trần token), biểu quyết nhiều lần (phát triển $+0{,}01$ đến $+0{,}02$, kiểm tra $-0{,}03$), bám ghim giỏ (biên kém đi), khúc gối 60 giây, đổi ngưỡng gộp, đổi sang Sonnet 5; Gemini 3.1 Flash-Lite ngang Qwen nên giữ làm dự phòng. Gộp các món cùng mã giỏ làm ghép kém đi (195 xuống 183 trên 229).
