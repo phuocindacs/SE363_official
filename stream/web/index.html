@@ -61,6 +61,7 @@
             <video id="video" muted playsinline></video>
             <div class="no-video" id="no-video">Chưa có video cho phòng này</div>
             <div class="vbar" id="vbar">
+              <input class="vb-seek" id="vb-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Tua video" disabled>
               <button type="button" id="vb-play" aria-label="Phát hoặc tạm dừng" title="Phát / tạm dừng (phím cách)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
               <button type="button" id="vb-back" aria-label="Lùi 10 giây" title="Lùi 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg><span>10</span></button>
               <button type="button" id="vb-fwd" aria-label="Tiến 10 giây" title="Tiến 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2l5 4-5 4V7a5 5 0 1 0 5 5h2a7 7 0 1 1-7-7z"/></svg><span>10</span></button>
@@ -70,13 +71,6 @@
             </div>
           </div>
         </section>
-      <aside class="shortbox" id="shortbox" aria-label="Clip ngắn xem cùng buổi live">
-        <div class="sb-head"><b id="sb-title">Clip ngắn</b><button type="button" id="sb-close" aria-label="Đóng clip" hidden>×</button></div>
-        <div class="sb-body">
-          <video id="short" controls playsinline preload="metadata" hidden></video>
-          <p class="sb-empty" id="sb-empty">Chọn một clip ở phần Món và clip để xem ngay cạnh buổi live.</p>
-        </div>
-      </aside>
       </div>
 
       <section class="scrub" aria-label="Độ nóng của buổi live theo thời gian">

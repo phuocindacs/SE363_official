@@ -123,7 +123,6 @@ async function openRoom(sid) {
   catch (ex) { toast("Không mở được buổi live này: " + ex.message, "error"); return; }
   setEmpty(false);
   await applySnapshot(snap, true);
-  closeShort();
   setupVideo();
   connect(sid);
   maybeFirstVisitHint();
@@ -198,28 +197,13 @@ function setupVideo() {
 function syncReplay() {
   const v = $("#video"), s = S.session;
   if (S.video.kind !== "file" || !s || s.status !== "running" || !v.duration) return;
+  if (Date.now() - (S.userSeekAt || 0) < 180000) return; // the viewer moved the playhead: leave it alone for a while
   const target = Math.min(nowT(), v.duration - 1);
   v.playbackRate = Math.min(16, s.speed || 1);
   if (Math.abs(v.currentTime - target) > 3 * (s.speed || 1)) v.currentTime = target;
   if (v.paused) v.play().catch(() => {});
 }
 setInterval(syncReplay, 10000);
-// ---------- short clip beside the live video ----------
-function openShort(url, label) {
-  const v = $("#short");
-  v.hidden = false; $("#sb-empty").hidden = true; $("#sb-close").hidden = false;
-  $("#sb-title").textContent = "Clip " + label;
-  $("#stage").classList.add("has-short");
-  v.src = url; v.muted = false; v.play().catch(() => {});
-}
-function closeShort() {
-  const v = $("#short");
-  v.pause(); v.removeAttribute("src"); v.load(); v.hidden = true;
-  $("#sb-empty").hidden = false; $("#sb-close").hidden = true; $("#sb-title").textContent = "Clip ngắn";
-  $("#stage").classList.remove("has-short");
-}
-$("#sb-close").addEventListener("click", closeShort);
-
 // ---------- always-visible video bar ----------
 const mmss = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 function vbarUpdate() {
@@ -227,11 +211,14 @@ function vbarUpdate() {
   $("#vb-play").classList.toggle("playing", !v.paused);
   $("#vb-mute").classList.toggle("on", !v.muted);
   $("#vb-time").textContent = `${mmss(v.currentTime)} / ${mmss(v.duration)}`;
+  const sk = $("#vb-seek");
+  sk.disabled = !(seekable() && v.duration);
+  if (!S.dragSeek && v.duration) sk.value = String(Math.round((v.currentTime / v.duration) * 1000));
 }
 function vbarInit() {
   const v = $("#video");
   ["play", "pause", "timeupdate", "volumechange", "loadedmetadata", "durationchange"].forEach((e) => v.addEventListener(e, vbarUpdate));
-  const seek = (d) => { v.currentTime = Math.max(0, Math.min((v.duration || Infinity) - 0.1, v.currentTime + d)); };
+  const seek = (d) => { S.userSeekAt = Date.now(); v.currentTime = Math.max(0, Math.min((v.duration || Infinity) - 0.1, v.currentTime + d)); };
   const toggle = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
   $("#vb-play").addEventListener("click", toggle);
   $("#vb-back").addEventListener("click", () => seek(-10));
@@ -242,6 +229,14 @@ function vbarInit() {
     if (document.fullscreenElement) document.exitFullscreen(); else if (box.requestFullscreen) box.requestFullscreen();
   });
   v.addEventListener("click", toggle);
+  const sk = $("#vb-seek");
+  sk.addEventListener("input", () => {
+    if (!v.duration) return;
+    S.dragSeek = true; S.userSeekAt = Date.now();
+    v.currentTime = (Number(sk.value) / 1000) * v.duration;
+    $("#vb-time").textContent = `${mmss(v.currentTime)} / ${mmss(v.duration)}`;
+  });
+  sk.addEventListener("change", () => { S.dragSeek = false; });
   vbarUpdate();
 }
 vbarInit();
@@ -266,7 +261,7 @@ $("#video").addEventListener("loadedmetadata", () => {
 
 function seek(t) {
   const v = $("#video");
-  if (seekable()) { v.currentTime = Math.max(0, t - 1); v.play().catch(() => {}); }
+  if (seekable()) { S.userSeekAt = Date.now(); v.currentTime = Math.max(0, t - 1); v.play().catch(() => {}); }
   scrollToLine(t);
 }
 function scrollToLine(t) {
@@ -665,15 +660,13 @@ $("#products").addEventListener("click", async (e) => {
     S.sel.set(tile.dataset.sel, tile.dataset.key);
     tile.closest(".product").dataset.html = ""; // vẽ lại riêng món này
     setProducts(S.products);
-    const btnPlay = document.querySelector(`.product[data-product="${CSS.escape(tile.dataset.sel)}"] [data-play]`);
-    if (btnPlay) btnPlay.click();
     return;
   }
   const play = e.target.closest("[data-play]");
   if (play) {
-    const prod = play.closest(".product");
-    const code = prod ? prod.querySelector(".p-code") : null;
-    openShort(play.dataset.play, code ? code.textContent : "Clip ngắn");
+    const v = document.createElement("video");
+    v.src = play.dataset.play; v.controls = true; v.autoplay = true; v.playsInline = true; v.preload = "metadata";
+    play.replaceWith(v);
     return;
   }
   const btn = e.target.closest("[data-choice]");
