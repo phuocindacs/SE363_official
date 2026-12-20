@@ -152,7 +152,10 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
      Trung bình 2,33 mục mỗi món đoán, 7% mục thừa.
    - Tập phát triển: 12/19 món (chỉ tên đoạn: 2/19).
    - Tốn khoảng 0,0015 USD mỗi món.
-   - Mặc định tắt vì chưa chạy trong phòng live thật, và lượt này dùng chung tài khoản Kaggle với thẻ món và chấm clip.
+   - Mặc định tắt vì thêm một lượt gọi mỗi món, dùng chung tài khoản Kaggle với thẻ món (`LIVECLIP_ITEMIZE_PROVIDER`
+     trống thì theo `LIVECLIP_CARD_PROVIDER`).
+   - Phòng live thật `tt_cool.coolmate_20261221_0345` (15 phút): 3 món, 3 lượt khai, 0 lỗi, 0,006 USD. Báo cáo hiện mục
+     này ở 2 món; đoạn set bộ có thêm "áo khoác gió mã 3" host bán lẻ ngay trong đoạn.
    - Lỗi hay câu trả lời hỏng thì món chỉ không có danh sách; thẻ và clip không đổi.
 8. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 

@@ -97,7 +97,7 @@ def _clip_args(cfg: dict[str, Any]) -> argparse.Namespace:
 
 def itemize_enabled() -> bool:
     """18/12: the itemize pass (one more LLM call per product) runs only with LIVECLIP_ITEMIZE=1. Off by default: it
-    has not run in a live room yet, and it adds a call per product on the same Kaggle account as card and clip_judge."""
+    adds a call per product on the same Kaggle account as the card (first live room: 21/12)."""
     return os.environ.get("LIVECLIP_ITEMIZE", "0").strip().lower() in ("1", "true", "yes", "on")
 
 
