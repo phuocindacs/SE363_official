@@ -90,6 +90,7 @@ services:
       LIVECLIP_PHOBERT_RUN: ${LIVECLIP_PHOBERT_RUN:-20261125_0105}
       LIVECLIP_SEG_PROVIDER: ${LIVECLIP_SEG_PROVIDER:-kaggle}
       LIVECLIP_SEG_MODEL: ${LIVECLIP_SEG_MODEL:-google/gemini-3-flash-preview}
+      LIVECLIP_SEG_MIN_RUN: ${LIVECLIP_SEG_MIN_RUN:-}
       LIVECLIP_CARD_PROVIDER: ${LIVECLIP_CARD_PROVIDER:-kaggle}
       LIVECLIP_CARD_MODEL: ${LIVECLIP_CARD_MODEL:-google/gemini-3-flash-preview}
       LIVECLIP_CARD_PROMPT: ${LIVECLIP_CARD_PROMPT:-v7}
@@ -192,6 +193,8 @@ services:
     build:
       context: ..
       dockerfile: docker/app.Dockerfile
+      args:
+        PUNCT: ${LIVECLIP_PUNCT:-0}
     container_name: liveclip-api
     depends_on:
       postgres:
@@ -209,6 +212,8 @@ services:
       # team salt for user_hash (live rooms); empty -> collect/.salt, which must exist since /app/src is read-only
       LIVECLIP_SALT: ${LIVECLIP_SALT:-}
       HF_HOME: /app/data/.cache/huggingface
+      # 21/12: punctuation before cutting live sentences; needs an app image built with PUNCT=1 (see .env.example)
+      LIVECLIP_PUNCT: ${LIVECLIP_PUNCT:-0}
       PYTHONPATH: /app/src
       # folder names of live rooms use local time (Vietnam, UTC+7); POSIX form, no zoneinfo files needed
       TZ: ICT-7
