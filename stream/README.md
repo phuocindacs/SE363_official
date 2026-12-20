@@ -293,16 +293,21 @@ cắt như bản offline (`resegment.make_sentences`); không nạp được mod
   `docker compose -f docker/compose.yml build api` (image thêm torch CPU, 3,6 GB), rồi `up -d` lại. Lần đầu tải model về
   `data/.cache/huggingface`.
 - Tốc độ: 29 phút midora chạy hết 116 giây (không dấu câu: 58 giây), mỗi lần thêm dấu khoảng 0,4 giây, RAM đỉnh 2 GB.
-- Tập phát triển (26 cửa sổ, chữ Gipformer, mỗi bản một lần gọi):
+- Tách món bằng Gemini 3 Flash v2c, F1 biên món (thước của `llm/segment.py eval`):
 
-| Cắt câu | Món nhận ra | F1 biên ±10 giây | ±15 giây | ±30 giây |
-|---|---|---|---|---|
-| 18 giây (đang dùng) | 203/229 | 0,61 | 0,71 | 0,77 |
-| Có dấu câu | 198/229 | **0,69** | 0,71 | 0,78 |
-| Có dấu câu, `LIVECLIP_SEG_MIN_RUN=20` | 203/229 | **0,69** | 0,70 | 0,77 |
+| Tập | Cắt câu | Món nhận ra | ±10 giây | ±15 giây | ±30 giây |
+|---|---|---|---|---|---|
+| Phát triển (26 cửa sổ, 1 lần gọi) | 18 giây (đang dùng) | 203/229 | 0,62 | 0,72 | 0,78 |
+| | có dấu câu | 198/229 | **0,71** | 0,73 | 0,79 |
+| Kiểm tra giữ riêng (9 cửa sổ, trung bình 3 lần gọi) | 18 giây (đang dùng) | 60,3/71 | 0,68 | 0,73 | 0,81 |
+| | có dấu câu | 61,3/71 | **0,73** | **0,76** | **0,86** |
+| | câu offline, cùng chữ Gipformer | 63,0/71 | 0,71 | 0,76 | 0,84 |
 
-Biên món sát hơn (±10 giây: +0,03 đến +0,14, khoảng 95%), số món nhận ra không đổi rõ. `LIVECLIP_SEG_MIN_RUN` là ngưỡng
-gộp đoạn món ngắn (trống = 30 giây). Phòng live thật `tt_cool.coolmate_20261221_0159` (15 phút): 170 câu, trung bình 5,2 giây, 2 câu dài từ 17 giây; câu ra
+Biên món sát hơn, về ngang câu offline; số món nhận ra không đổi rõ. Chênh lệch so với cắt 18 giây, khoảng 95%: ±10 giây
++0,03 đến +0,14 ở tập phát triển; ở tập kiểm tra ±30 giây −0,002 đến +0,097, nên mới là xu hướng.
+`LIVECLIP_SEG_MIN_RUN` là ngưỡng gộp đoạn món ngắn (trống = 30 giây); hạ xuống 20 không hơn ở cả hai tập.
+
+Phòng live thật `tt_cool.coolmate_20261221_0159` (15 phút): 170 câu, trung bình 5,2 giây, 2 câu dài từ 17 giây; câu ra
 trễ trung vị 16 giây (hai phòng cắt cũ 32–33 giây); 4 món, 14 clip xuất đủ. Chưa đo lại độ chính xác của pha và clip với
 câu cắt kiểu mới.
 
