@@ -285,6 +285,25 @@ món. `asr_worker.py` giờ chuẩn hoá tiếng bằng `dynaudnorm` (ffmpeg, th
 lời host; tiếng bình thường không bị hại (10 phút CeraVe ban ngày 2.341 từ so với 2.294 không lọc). Bản HLS cho trang
 cũng mã hoá lại tiếng với cùng bộ lọc (−44 → −19 LUFS), hình giữ nguyên. Tắt: `--audio-filter ""`.
 
+**Dấu câu trước khi cắt câu (21/12, mặc định tắt):** Gipformer không ra dấu câu, nên host nói liền không nghỉ thì câu bị
+cắt cứng ở 18 giây (phòng midora: 95/98 câu), một câu dính nhiều món. `LIVECLIP_PUNCT=1` thêm dấu bằng `vibert-capu` rồi
+cắt như bản offline (`resegment.make_sentences`); không nạp được model thì tự quay về cách cũ.
+
+- Bật: trong `docker/.env` đặt `LIVECLIP_PUNCT=1` và `LIVECLIP_APP_TAG=20261221-punct`, chạy
+  `docker compose -f docker/compose.yml build api` (image thêm torch CPU, 3,6 GB), rồi `up -d` lại. Lần đầu tải model về
+  `data/.cache/huggingface`.
+- Tốc độ: 29 phút midora chạy hết 116 giây (không dấu câu: 58 giây), mỗi lần thêm dấu khoảng 0,4 giây, RAM đỉnh 2 GB.
+- Tập phát triển (26 cửa sổ, chữ Gipformer, mỗi bản một lần gọi):
+
+| Cắt câu | Món nhận ra | F1 biên ±10 giây | ±15 giây | ±30 giây |
+|---|---|---|---|---|
+| 18 giây (đang dùng) | 203/229 | 0,61 | 0,71 | 0,77 |
+| Có dấu câu | 198/229 | **0,69** | 0,71 | 0,78 |
+| Có dấu câu, `LIVECLIP_SEG_MIN_RUN=20` | 203/229 | **0,69** | 0,70 | 0,77 |
+
+Biên món sát hơn (±10 giây: +0,03 đến +0,14, khoảng 95%), số món nhận ra không đổi rõ. `LIVECLIP_SEG_MIN_RUN` là ngưỡng
+gộp đoạn món ngắn (trống = 30 giây). Chưa chạy trong một phòng live thật, chưa đo lại pha và clip với câu cắt kiểu mới.
+
 ### Mở phòng từ trang web (28/11)
 
 Nút **Mở phòng** trên trang (`stream/api/manager.py`, chạy trong container `api`):
