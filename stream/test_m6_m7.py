@@ -69,6 +69,63 @@ def test_m7_streaming_vad_and_sentence_buffer() -> None:
     print("  [PASS] M7 StreamingVAD + SentenceBuffer (hallucination filter, 10s lag, flush)")
 
 
+def test_sentence_buffer_punctuation() -> None:
+    """Fake punctuation model: "nha" ends a sentence. No 1s pause anywhere, so without it the cut is every 18s."""
+    words = ("mau bon dang len cho ca nha minh xem day nha mau tam con bay cai cuoi nha " * 10).split()
+    seen: list[list[str]] = []
+
+    def fake(ws: list[str]) -> list[str]:
+        seen.append(list(ws))
+        return ["." if w == "nha" and i + 1 < len(ws) and ws[i + 1] == "mau" else "" for i, w in enumerate(ws)]
+
+    def run(punct) -> tuple[list[dict], asr_worker.SentenceBuffer]:
+        sb = asr_worker.SentenceBuffer(stream_id="tt_p", punct=punct)
+        out = []
+        for k in range(0, len(words), 30):  # 30 words in 12s, like VAD segments of a host who never pauses
+            sb.add_vad_text(k * 0.4, (k + 30) * 0.4, " ".join(words[k:k + 30]))
+            out += sb.commit()
+        return out + sb.commit(flush_all=True), sb
+
+    old, _ = run(None)
+    new, sb = run(fake)
+    plain = lambda ms: " ".join(m["text"] for m in ms).replace(".", "").split()  # noqa: E731
+    assert plain(old) == plain(new) == words, "no word lost or repeated"
+    assert max(m["end"] - m["start"] for m in old) > 15 and max(m["end"] - m["start"] for m in new) < 8
+    assert all(m["text"].startswith("mau") for m in new)
+    assert [m["utt_id"] for m in new] == [f"s{i:04d}" for i in range(1, len(new) + 1)]
+    assert all(a["end"] <= b["start"] + 1e-6 for a, b in zip(new, new[1:]))
+    assert len(sb.ctx) == asr_worker.PUNCT_CTX and seen[-1][0] != "", "committed words stay as context"
+
+    def broken(_ws):
+        raise RuntimeError("no torch")
+
+    fell, sb = run(broken)
+    assert sb.punct is None and [m["text"] for m in fell] == [m["text"] for m in old]
+    print("  [PASS] SentenceBuffer with punctuation (cut at marks, context, fallback)")
+
+
+def test_punct_and_min_run_env() -> None:
+    import os
+    import common
+    keep = {k: os.environ.pop(k, None) for k in ("LIVECLIP_PUNCT", "LIVECLIP_SEG_MIN_RUN")}
+    cfg = common.DEFAULT_REGISTRY[("prompt", "segment")]
+    try:
+        assert not asr_worker.punct_enabled()
+        assert common._apply_env("prompt", "segment", cfg)["params"]["min_run"] == 30.0
+        os.environ.update(LIVECLIP_PUNCT="1", LIVECLIP_SEG_MIN_RUN="20")
+        assert asr_worker.punct_enabled()
+        assert float(common._apply_env("prompt", "segment", cfg)["params"]["min_run"]) == 20.0
+        os.environ.update(LIVECLIP_PUNCT="0", LIVECLIP_SEG_MIN_RUN="")
+        assert not asr_worker.punct_enabled()
+        assert common._apply_env("prompt", "segment", cfg)["params"]["min_run"] == 30.0
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+    print("  [PASS] LIVECLIP_PUNCT / LIVECLIP_SEG_MIN_RUN off by default")
+
+
 def test_m7_collect_live_kafka_emitter() -> None:
     sent = []
 
@@ -103,5 +160,7 @@ def test_m7_collect_live_kafka_emitter() -> None:
 if __name__ == "__main__":
     test_m6_load_sizing_and_markdown()
     test_m7_streaming_vad_and_sentence_buffer()
+    test_sentence_buffer_punctuation()
+    test_punct_and_min_run_env()
     test_m7_collect_live_kafka_emitter()
     print("ALL M6-M7 TESTS PASSED")

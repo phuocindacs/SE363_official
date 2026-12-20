@@ -228,7 +228,8 @@ def ensure_schema_updates(conn) -> None:
 # Env vars set in docker/.env win over the registry row, so switching provider (kaggle -> kaggle3, google) or
 # prompt does not need a SQL update. Keys: (kind, name) -> {param: env var}.
 ENV_OVERRIDES = {
-    ("prompt", "segment"): {"provider": "LIVECLIP_SEG_PROVIDER", "model": "LIVECLIP_SEG_MODEL"},
+    ("prompt", "segment"): {"provider": "LIVECLIP_SEG_PROVIDER", "model": "LIVECLIP_SEG_MODEL",
+                            "min_run": "LIVECLIP_SEG_MIN_RUN"},
     ("prompt", "card"): {"provider": "LIVECLIP_CARD_PROVIDER", "model": "LIVECLIP_CARD_MODEL",
                          "prompt": "LIVECLIP_CARD_PROMPT"},
     ("prompt", "clip_judge"): {"provider": "LIVECLIP_CLIP_PROVIDER", "model": "LIVECLIP_CLIP_MODEL"},

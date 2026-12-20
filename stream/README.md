@@ -233,6 +233,7 @@ chứa `__af` (do chính DAG phát lại) bị bỏ qua, vì lần chạy bấm 
 |---|---|---|
 | `LIVECLIP_AUTO_REPORT` | 1 | 0 = tắt tự gọi DAG |
 | `LIVECLIP_AUTO_PUSH_DRIVE` | 0 | 1 = lần gọi tự động đẩy báo cáo + clip lên `gdrive:LiveClip/online/<mã phòng>/` (cần `rclone.conf` trong thư mục secret) |
+| `LIVECLIP_AUTO_PUSH_VIDEO` | 1 | Khi `LIVECLIP_AUTO_PUSH_DRIVE=1`: live xong thì ghép các mảnh quay thành một `video.mp4` và đẩy kèm comment, ghim lên `gdrive:LiveClip/online/<mã phòng>/raw/` (`collect/save_video.py`, khoảng 0,5 GB mỗi giờ, không xoá gì trên máy; thử với live thật 21/12: phòng 15 phút 227 MB); 0 = chỉ giữ trên máy |
 | `LIVECLIP_AUTO_TIMEOUT_MIN` | 180 | Chờ tối đa bao lâu cho món và clip của phòng xong |
 
 Đổi biến thì `docker compose -f docker/compose.yml up -d airflow` (tạo lại container). Thử không cần Kafka:
@@ -297,6 +298,32 @@ VAD khi đó không nghe ra lời: 10 phút live chỉ ra 7 câu, 5 phút thử 
 món. `asr_worker.py` giờ chuẩn hoá tiếng bằng `dynaudnorm` (ffmpeg, theo thời gian thực) trước VAD: cùng 5 phút ra đủ
 lời host; tiếng bình thường không bị hại (10 phút CeraVe ban ngày 2.341 từ so với 2.294 không lọc). Bản HLS cho trang
 cũng mã hoá lại tiếng với cùng bộ lọc (−44 → −19 LUFS), hình giữ nguyên. Tắt: `--audio-filter ""`.
+
+**Dấu câu trước khi cắt câu (21/12, mặc định tắt):** Gipformer không ra dấu câu, nên host nói liền không nghỉ thì câu bị
+cắt cứng ở 18 giây (phòng midora: 95/98 câu), một câu dính nhiều món. `LIVECLIP_PUNCT=1` thêm dấu bằng `vibert-capu` rồi
+cắt như bản offline (`resegment.make_sentences`); không nạp được model thì tự quay về cách cũ.
+
+- Bật: trong `docker/.env` đặt `LIVECLIP_PUNCT=1` và `LIVECLIP_APP_TAG=20261221-punct`, chạy
+  `docker compose -f docker/compose.yml build api` (image thêm torch CPU, 3,6 GB), rồi `up -d` lại. Lần đầu tải model về
+  `data/.cache/huggingface`.
+- Tốc độ: 29 phút midora chạy hết 116 giây (không dấu câu: 58 giây), mỗi lần thêm dấu khoảng 0,4 giây, RAM đỉnh 2 GB.
+- Tách món bằng Gemini 3 Flash v2c, F1 biên món (thước của `llm/segment.py eval`):
+
+| Tập | Cắt câu | Món nhận ra | ±10 giây | ±15 giây | ±30 giây |
+|---|---|---|---|---|---|
+| Phát triển (26 cửa sổ, 1 lần gọi) | 18 giây (đang dùng) | 203/229 | 0,62 | 0,72 | 0,78 |
+| | có dấu câu | 198/229 | **0,71** | 0,73 | 0,79 |
+| Kiểm tra giữ riêng (9 cửa sổ, trung bình 3 lần gọi) | 18 giây (đang dùng) | 60,3/71 | 0,68 | 0,73 | 0,81 |
+| | có dấu câu | 61,3/71 | **0,73** | **0,76** | **0,86** |
+| | câu offline, cùng chữ Gipformer | 63,0/71 | 0,71 | 0,76 | 0,84 |
+
+Biên món sát hơn, về ngang câu offline; số món nhận ra không đổi rõ. Chênh lệch so với cắt 18 giây, khoảng 95%: ±10 giây
++0,03 đến +0,14 ở tập phát triển; ở tập kiểm tra ±30 giây −0,002 đến +0,097, nên mới là xu hướng.
+`LIVECLIP_SEG_MIN_RUN` là ngưỡng gộp đoạn món ngắn (trống = 30 giây); hạ xuống 20 không hơn ở cả hai tập.
+
+Phòng live thật `tt_cool.coolmate_20261221_0159` (15 phút): 170 câu, trung bình 5,2 giây, 2 câu dài từ 17 giây; câu ra
+trễ trung vị 16 giây (hai phòng cắt cũ 32–33 giây); 4 món, 14 clip xuất đủ. Chưa đo lại độ chính xác của pha và clip với
+câu cắt kiểu mới.
 
 ### Mở phòng từ trang web (28/11)
 

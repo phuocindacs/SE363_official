@@ -5,10 +5,11 @@ data/stream/logs/airflow_trigger.log). It listens to `live.sessions` and, for ev
 (live link, video file opened from the web page, or a replay started by hand), runs
 
     airflow dags trigger online_session --run-id room_end__<stream_id> \
-        --conf '{"stream_id": "<stream_id>", "replay": false, "timeout_min": 180, "push_drive": <...>}'
+        --conf '{"stream_id": "<stream_id>", "replay": false, "timeout_min": 180, "push_drive": <...>,
+                "push_video": <...>}'
 
 so the report (bang.md/csv, clips.csv), the LLM cost check and, with LIVECLIP_AUTO_PUSH_DRIVE=1, the copy of the report
-and the exported clips to gdrive:LiveClip/online/<stream_id>/ happen without anyone pressing a button. The DAG waits
+and the exported clips to gdrive:LiveClip/online/<stream_id>/ (plus the full video, LIVECLIP_AUTO_PUSH_VIDEO) happen without anyone pressing a button. The DAG waits
 until every product is final and every clip is exported, then writes the report.
 
 The run id is fixed per room, so Airflow itself refuses a second run for the same room (an end event read twice, a
@@ -16,7 +17,8 @@ restart of this watcher): "already exists" counts as done. Skipped: rooms the DA
 "__af": their run is already going) and every room when LIVECLIP_AUTO_REPORT=0. A trigger that fails for another
 reason (Airflow still starting) is tried again every 15 s, 20 times.
 
-Env: LIVECLIP_AUTO_REPORT (default 1), LIVECLIP_AUTO_PUSH_DRIVE (default 0), LIVECLIP_AUTO_TIMEOUT_MIN (default 180).
+Env: LIVECLIP_AUTO_REPORT (default 1), LIVECLIP_AUTO_PUSH_DRIVE (default 0), LIVECLIP_AUTO_PUSH_VIDEO (default 1,
+needs LIVECLIP_AUTO_PUSH_DRIVE), LIVECLIP_AUTO_TIMEOUT_MIN (default 180).
 
     $LC_PY stream/airflow_trigger.py                 # inside the airflow container (compose does this)
     $LC_PY stream/airflow_trigger.py --dry-run       # print what would be triggered, trigger nothing
@@ -63,7 +65,9 @@ class Trigger:
     """`on_event` for each live.sessions message, `tick` every loop (retries). `run` is replaceable for tests."""
 
     def __init__(self, push_drive: bool, timeout_min: int, dry_run: bool = False,
-                 run: Callable[[list[str]], tuple[int, str]] = airflow_cli, clock: Callable[[], float] = time.time):
+                 run: Callable[[list[str]], tuple[int, str]] = airflow_cli, clock: Callable[[], float] = time.time,
+                 push_video: bool = True):
+        self.push_video = push_video
         self.push_drive, self.timeout_min, self.dry_run = push_drive, timeout_min, dry_run
         self.run, self.clock = run, clock
         self.pending: dict[str, dict] = {}  # stream_id -> {"tries": n, "next": time}
@@ -71,7 +75,7 @@ class Trigger:
 
     def command(self, stream_id: str) -> list[str]:
         conf = {"stream_id": stream_id, "replay": False, "timeout_min": self.timeout_min,
-                "push_drive": self.push_drive}
+                "push_drive": self.push_drive, "push_video": self.push_video}
         return ["airflow", "dags", "trigger", DAG_ID, "--run-id", run_id_for(stream_id),
                 "--conf", json.dumps(conf)]
 
@@ -122,7 +126,8 @@ def main() -> None:
         print("[airflow_trigger] LIVECLIP_AUTO_REPORT=0: not watching rooms", flush=True)
         return
     trig = Trigger(push_drive=env_flag("LIVECLIP_AUTO_PUSH_DRIVE", "0"),
-                   timeout_min=int(os.environ.get("LIVECLIP_AUTO_TIMEOUT_MIN", "180")), dry_run=args.dry_run)
+                   timeout_min=int(os.environ.get("LIVECLIP_AUTO_TIMEOUT_MIN", "180")), dry_run=args.dry_run,
+                   push_video=env_flag("LIVECLIP_AUTO_PUSH_VIDEO", "1"))
 
     from kafka import KafkaConsumer  # type: ignore
     consumer = None
