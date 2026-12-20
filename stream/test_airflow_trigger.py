@@ -41,7 +41,8 @@ def test_end_triggers_once():
     cmd = cli.calls[0]
     assert cmd[:4] == ["airflow", "dags", "trigger", "online_session"], cmd
     assert cmd[cmd.index("--run-id") + 1] == "room_end__" + sid
-    assert conf_of(cmd) == {"stream_id": sid, "replay": False, "timeout_min": 180, "push_drive": True}
+    assert conf_of(cmd) == {"stream_id": sid, "replay": False, "timeout_min": 180, "push_drive": True,
+                            "push_video": True}
     assert t.done == [sid] and not t.pending
     print("  [PASS] end event -> one trigger, replay=false, fixed run id")
 
