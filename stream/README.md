@@ -302,7 +302,9 @@ cắt như bản offline (`resegment.make_sentences`); không nạp được mod
 | Có dấu câu, `LIVECLIP_SEG_MIN_RUN=20` | 203/229 | **0,69** | 0,70 | 0,77 |
 
 Biên món sát hơn (±10 giây: +0,03 đến +0,14, khoảng 95%), số món nhận ra không đổi rõ. `LIVECLIP_SEG_MIN_RUN` là ngưỡng
-gộp đoạn món ngắn (trống = 30 giây). Chưa chạy trong một phòng live thật, chưa đo lại pha và clip với câu cắt kiểu mới.
+gộp đoạn món ngắn (trống = 30 giây). Phòng live thật `tt_cool.coolmate_20261221_0159` (15 phút): 170 câu, trung bình 5,2 giây, 2 câu dài từ 17 giây; câu ra
+trễ trung vị 16 giây (hai phòng cắt cũ 32–33 giây); 4 món, 14 clip xuất đủ. Chưa đo lại độ chính xác của pha và clip với
+câu cắt kiểu mới.
 
 ### Mở phòng từ trang web (28/11)
 
