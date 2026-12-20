@@ -236,6 +236,18 @@ docker compose -f docker/compose.yml up -d kafka kafka-ui postgres spark export 
 docker logs liveclip-spark
 ```
 
+Kiểm container cắt clip đang chạy, lệnh dưới phải ra `true`:
+
+```bash
+docker inspect -f "{{.State.Running}}" liveclip-export
+```
+
+Nếu ra `false`: `export` đã thoát vì bật lên trước khi Kafka sẵn sàng (`NoBrokersAvailable` trong `docker logs liveclip-export`). Món và thẻ vẫn ra nhưng không có clip mp4. Bật lại bằng lệnh dưới, kể cả khi phòng đang chạy; các clip đang chờ sẽ được cắt bù:
+
+```bash
+docker start liveclip-export
+```
+
 ### 3. Dùng
 
 Mở http://localhost:8700, bấm **Mở phòng** rồi chọn một trong ba:
@@ -255,6 +267,8 @@ Trang phụ: Kafka UI http://localhost:8088, Spark UI http://localhost:4040, Air
 ```bash
 docker compose -f docker/compose.yml stop
 ```
+
+Bật lại thì chạy đúng lệnh `up -d` ở mục 2: Compose chờ Kafka và Postgres sẵn sàng rồi mới bật các service còn lại. Nếu bật tay bằng `docker start` hoặc thêm `--no-deps` thì Compose không chờ, phải tự đợi `docker inspect -f "{{.State.Health.Status}}" liveclip-kafka` ra `healthy` trước khi bật `export`.
 
 Kafka không lưu dữ liệu ra ổ đĩa, nên sau khi tạo lại container thì checkpoint của Spark không còn khớp. Lệnh dưới dọn để chạy lại từ đầu: **xoá checkpoint, topic và các bảng kết quả trong Postgres**, giữ cache LLM.
 
