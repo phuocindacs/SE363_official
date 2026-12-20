@@ -167,6 +167,24 @@ def test_prompt_and_message():
     print("  [PASS] prompt is the measured v6 (sha256), message: earlier product names then 'id [time] words'")
 
 
+def test_itemize_provider_follows_card():
+    """21/12: LIVECLIP_ITEMIZE_PROVIDER empty -> the card's account (a live room failed auth on the default "kaggle")."""
+    import importlib
+    keep = {k: os.environ.get(k) for k in ("LIVECLIP_ITEMIZE_PROVIDER", "LIVECLIP_CARD_PROVIDER")}
+    try:
+        for item, card_p, want in (("", "kaggle2", "kaggle2"), ("kaggle3", "kaggle2", "kaggle3"), ("", "", "kaggle")):
+            os.environ["LIVECLIP_ITEMIZE_PROVIDER"], os.environ["LIVECLIP_CARD_PROVIDER"] = item, card_p
+            got = importlib.reload(common).DEFAULT_REGISTRY[("prompt", "itemize")]["params"]["provider"]
+            check(got == want, (item, card_p, got))
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+        importlib.reload(common)
+    print("  [PASS] itemize provider: own env, else the card's account, else kaggle")
+
+
 def test_parse_and_ground():
     items = khai_mon.parse_items(ITEMIZE_ANSWER)
     check(items is not None and len(items) == 3, items)
@@ -288,6 +306,7 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     test_prompt_and_message()
+    test_itemize_provider_follows_card()
     test_parse_and_ground()
     res = test_j3_itemize()
     test_persist_and_load(res)

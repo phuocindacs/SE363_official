@@ -108,7 +108,10 @@ DEFAULT_REGISTRY = {
         "version": "khai_v6_minimal",
         "path": "llm/khai_mon.py",
         "params": {
-            "provider": os.environ.get("LIVECLIP_ITEMIZE_PROVIDER", "kaggle"),
+            # 21/12: empty = the card's account (LIVECLIP_CARD_PROVIDER); a fixed "kaggle" failed auth on a machine
+            # whose .env points the card at kaggle2
+            "provider": (os.environ.get("LIVECLIP_ITEMIZE_PROVIDER", "").strip()
+                         or os.environ.get("LIVECLIP_CARD_PROVIDER", "").strip() or "kaggle"),
             "model": os.environ.get("LIVECLIP_ITEMIZE_MODEL", "google/gemini-3-flash-preview"),
             "prompt": "khai_v6",
             "thinking": "minimal",
