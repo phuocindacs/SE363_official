@@ -220,6 +220,7 @@ chứa `__af` (do chính DAG phát lại) bị bỏ qua, vì lần chạy bấm 
 |---|---|---|
 | `LIVECLIP_AUTO_REPORT` | 1 | 0 = tắt tự gọi DAG |
 | `LIVECLIP_AUTO_PUSH_DRIVE` | 0 | 1 = lần gọi tự động đẩy báo cáo + clip lên `gdrive:LiveClip/online/<mã phòng>/` (cần `rclone.conf` trong thư mục secret) |
+| `LIVECLIP_AUTO_PUSH_VIDEO` | 1 | Khi `LIVECLIP_AUTO_PUSH_DRIVE=1`: live xong thì ghép các mảnh quay thành một `video.mp4` và đẩy kèm comment, ghim lên `gdrive:LiveClip/online/<mã phòng>/raw/` (`collect/save_video.py`, khoảng 0,5 GB mỗi giờ, không xoá gì trên máy); 0 = chỉ giữ trên máy |
 | `LIVECLIP_AUTO_TIMEOUT_MIN` | 180 | Chờ tối đa bao lâu cho món và clip của phòng xong |
 
 Đổi biến thì `docker compose -f docker/compose.yml up -d airflow` (tạo lại container). Thử không cần Kafka:

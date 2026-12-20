@@ -250,6 +250,7 @@ services:
       # LIVECLIP_AUTO_PUSH_DRIVE=1 also copies the report + clips to gdrive:LiveClip/online/<room>/
       LIVECLIP_AUTO_REPORT: ${LIVECLIP_AUTO_REPORT:-1}
       LIVECLIP_AUTO_PUSH_DRIVE: ${LIVECLIP_AUTO_PUSH_DRIVE:-0}
+      LIVECLIP_AUTO_PUSH_VIDEO: ${LIVECLIP_AUTO_PUSH_VIDEO:-1}
       LIVECLIP_AUTO_TIMEOUT_MIN: ${LIVECLIP_AUTO_TIMEOUT_MIN:-180}
       # no PYTHONPATH here: Airflow's own Python must not see the repo; tasks set it for $LC_PY
     volumes:
