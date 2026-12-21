@@ -36,13 +36,19 @@ import common  # noqa: E402
 LEVEL_VN = {"dat": "Đạt", "tam": "Tạm", "khong": "Chưa đạt"}
 CHOICE_VN = {"keep": "Giữ", "drop": "Bỏ"}
 SOURCE_VN = {"live": "live thật", "replay": "phát lại", "file": "video có sẵn", "upload": "video tải lên"}
-JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip"}
+JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip", "itemize": "Khai món trong đoạn"}
 # 17/12: card v7 also lists every price the host said for the product (`prices`: {gia, loai, cau}). The sale price is
 # one pick among them, and the pick changes between LLM calls: on the held-out test (whole chain, 18 priced products,
 # 5 calls) the labeled price was the sale price on 10-12 products but somewhere on the card (sale price or this list)
 # on 13-14. The report lists them under the sale price, as what the host said, not as more final prices.
 PRICE_KIND_VN = {"chot": "giá chốt", "goc": "giá gốc", "voucher": "sau voucher / tùy tài khoản",
                  "bac": "theo số lượng mua", "bien_the": "theo phiên bản", "uoc_chung": "ước chừng", "khac": "khác"}
+# 18/12: with LIVECLIP_ITEMIZE=1, J3 lists every item the host sold in the product's segment (`cards.items`, prompt
+# khai_v6: {ten, loai, ban, utt_id, t, trich, trich_ok}). Segmentation still merges two products into one now and then
+# (held-out test: 5/71 labeled products with no predicted product of their own); the list names 4 of those 5 with a
+# time inside the product's real span, so a merge shows up on the report instead of hiding in the card.
+ITEM_KIND_VN = {"mon_chinh": "món chính", "mon_rieng": "món riêng", "bien_the": "biến thể", "combo": "combo",
+                "qua_tang": "quà tặng", "khac": "khác"}
 THUMB_W = 160
 
 
@@ -80,7 +86,7 @@ def load(dsn: str | None, sid: str) -> dict:
         cur.execute("""
             SELECT DISTINCT ON (p.product) p.product, p.version, p.name AS seg_name, p.status, p.opened_t, p.closed_t,
                    p.viewers_avg, p.viewers_pct, c.name, c.brand, c.category, c.sale_price, c.list_price, c.claims,
-                   c.claim_sources, c.price_hint, c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices
+                   c.claim_sources, c.price_hint, c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices, c.items
             FROM products p
             LEFT JOIN cards c ON c.stream_id = p.stream_id AND c.product = p.product AND c.version = p.version
             WHERE p.stream_id = %s ORDER BY p.product, p.version DESC""", (sid,))
@@ -233,6 +239,39 @@ def price_levels_html(levels: list[dict], has_sale: bool = True) -> str:
             f"<ul>{''.join(items)}</ul></div>")
 
 
+def segment_items(p: dict) -> list[dict]:
+    """The card's `items` worth listing, in the order the host started them: none unless there are at least two or
+    one of them is a separate product (a lone main item says nothing the card does not)."""
+    out, seen = [], set()
+    for x in _json(p.get("items")) or []:
+        if not isinstance(x, dict) or not str(x.get("ten") or "").strip():
+            continue
+        key = (str(x["ten"]).strip().lower(), x.get("loai"))
+        if key not in seen:
+            seen.add(key)
+            out.append(x)
+    if not (len(out) >= 2 or any(x.get("loai") == "mon_rieng" for x in out)):
+        return []
+    return sorted(out, key=lambda x: (x.get("t") is None, float(x.get("t") or 0)))
+
+
+def segment_items_html(items: list[dict]) -> str:
+    """'Đoạn này host còn bán / nhắc': one line per item, its time, name, kind and the host's words."""
+    e = html.escape
+    rows = []
+    for x in items:
+        kind = ITEM_KIND_VN.get(x.get("loai") or "", x.get("loai") or "")
+        q = str(x.get("trich") or "").strip()
+        rows.append("<li>" + (f"<span class='t'>{tc(x['t'])}</span> " if x.get("t") is not None else "")
+                    + f"<b>{e(str(x['ten']).strip())}</b>"
+                    + (f" <span class='kind'>{e(kind)}</span>" if kind else "")
+                    + (f" <span class='quote'>“{e(q)}”</span>" if q else "")
+                    + (" <span class='flag'>nghe lại</span>" if x.get("trich_ok") is False else "") + "</li>")
+    return ("<div class='items'><h3>Đoạn này host còn bán / nhắc</h3>"
+            "<p class='small mute'>LLM đọc lại lời host trong đoạn của món; món riêng ở đây có thể là món hệ thống đã "
+            f"gộp vào món này.</p><ul>{''.join(rows)}</ul></div>")
+
+
 def _mean(xs: list[float]) -> float | None:
     return sum(xs) / len(xs) if xs else None
 
@@ -275,6 +314,7 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
             f"<td class='num'>{(tc(b['start']) + '–' + tc(b['end'])) if b else ''}</td></tr>")
 
     sections = []
+    any_items = False
     for p in prods:
         name = p.get("name") or p.get("seg_name") or p["product"]
         facts = [x for x in (p.get("brand"), p.get("category")) if x]
@@ -300,6 +340,8 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
             tag = (f" <span class='t'>{tc(src['t'])}</span>" if src.get("t") is not None
                    else " <span class='flag'>nghe lại</span>" if src.get("ok") is False else "")
             claims.append(f"<li>{e(cl)}{tag}</li>")
+        seg_items = segment_items(p)
+        any_items = any_items or bool(seg_items)
         cards = []
         for c in p["clips"]:
             img = thumb_data_uri(c.get("file") or "") if thumbs else ""
@@ -330,6 +372,7 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
             f"{', người xem TB ' + str(round(p['viewers_avg'])) if p.get('viewers_avg') else ''}</p>"
             f"<div class='pricebox'>{price}</div>"
             + (f"<h3>Công dụng host nói</h3><ul class='claims'>{''.join(claims)}</ul>" if claims else "")
+            + (segment_items_html(seg_items) if seg_items else "")
             + (f"<h3>Clip đề xuất</h3><div class='clips'>{''.join(cards)}</div>" if cards else "<p class='mute'>Chưa có clip.</p>")
             + cmt_html + "</section>")
 
@@ -350,7 +393,10 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
               "<li>Các mức giá host nói: mọi con số giá host nhắc tới món (giá gốc, giá chốt, giá sau voucher, giá theo "
               "số lượng hay phiên bản), kèm lời host. Khi host nói nhiều giá, giá bán ở trên có thể chưa phải giá đúng: "
               "shop đối chiếu với danh sách này.</li>"
-              "<li>Mốc giờ tính từ đầu buổi live. Người xem TB là trung bình số người xem trong lúc bán món.</li>"
+            + ("<li>Đoạn này host còn bán / nhắc: LLM đọc lại lời host trong đoạn của mỗi món và liệt kê những thứ "
+               "host bán trong đoạn (món riêng, biến thể, combo, quà tặng), kèm mốc giờ và lời host. Khi hệ thống gộp "
+               "hai món vào một, món bị gộp có thể hiện ở đây.</li>" if any_items else "")
+            + "<li>Mốc giờ tính từ đầu buổi live. Người xem TB là trung bình số người xem trong lúc bán món.</li>"
               "<li>Comment được xếp vào món host đang nói lúc comment đến.</li></ul></section>")
 
     css = """
@@ -368,7 +414,8 @@ th{font-size:12px;color:#5d6470;font-weight:600}.num{text-align:right;font-varia
 .warn{color:#a86200}.levels{margin-top:6px;font-size:13px}.levels .lvh{font-weight:600;color:#3b414b}
 .levels ul{list-style:none;padding:0;margin:2px 0}.levels li{padding:1px 0}.levels .t{display:inline-block;width:52px}
 .kind{font-size:12px;color:#5d6470;border:1px solid #d5d9e0;border-radius:4px;padding:0 4px}.levels .quote{display:inline;margin:0}
-.claims{margin:0;padding-left:20px}.t{font-size:12px;color:#0b7f72;font-variant-numeric:tabular-nums}
+.items ul{list-style:none;padding:0;margin:2px 0;font-size:13px}.items li{padding:1px 0}.items .t{display:inline-block;width:52px}
+.items .quote{display:inline;margin:0}.claims{margin:0;padding-left:20px}.t{font-size:12px;color:#0b7f72;font-variant-numeric:tabular-nums}
 .flag{font-size:11px;font-weight:700;color:#a86200;border:1px solid currentColor;border-radius:4px;padding:0 4px}
 .clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));column-gap:22px}
 .clip{display:grid;grid-template-columns:96px 1fr;gap:14px;padding:10px 0;border-top:1px solid #eef0f3;break-inside:avoid}

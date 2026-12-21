@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS cards (
     sale_quote_ok   BOOLEAN,                             -- 8/12: quote found in host words (NULL = nothing to check)
     sale_quote_t    DOUBLE PRECISION,                    -- 8/12: second of the matched host sentence
     prices          JSONB NOT NULL DEFAULT '[]'::jsonb,  -- 8/12: card v7, every price the host said {gia, loai, cau}
+    items           JSONB NOT NULL DEFAULT '[]'::jsonb,  -- 18/12: llm/khai_mon.py (LIVECLIP_ITEMIZE=1), items sold in
+                                                         -- the segment {ten, loai, ban, utt_id, t, trich, trich_ok}
     model           TEXT NOT NULL DEFAULT '',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (stream_id, product, version)
@@ -170,5 +172,8 @@ VALUES
      '{"test_sale_price":"14/18","test_invented_price":"3/53"}'::jsonb, TRUE),
     ('clip_judge', 'clip_j2_minimal', 'prompt', 'highlight/cham_clip.py',
      '{"provider":"kaggle","model":"google/gemini-3-flash-preview","prompt":"clip_j2","thinking":"minimal"}'::jsonb,
-     '{"test_clips_per_product":3.7,"test_hit_gold_pct":94.0}'::jsonb, TRUE)
+     '{"test_clips_per_product":3.7,"test_hit_gold_pct":94.0}'::jsonb, TRUE),
+    ('itemize', 'khai_v6_minimal', 'prompt', 'llm/khai_mon.py',
+     '{"provider":"kaggle","model":"google/gemini-3-flash-preview","prompt":"khai_v6","thinking":"minimal","with_prev":true,"max_tokens":8192}'::jsonb,
+     '{"dev_merged_named":"12/19","test_merged_named":"4/5","test_items_per_product":2.33,"test_extra_items_pct":7}'::jsonb, TRUE)
 ON CONFLICT (name, version) DO NOTHING;
