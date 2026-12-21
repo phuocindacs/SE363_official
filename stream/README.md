@@ -306,7 +306,20 @@ cắt như bản offline (`resegment.make_sentences`); không nạp được mod
 
 Biên món sát hơn, về ngang câu offline; số món nhận ra không đổi rõ. Chênh lệch so với cắt 18 giây, khoảng 95%: ±10 giây
 +0,03 đến +0,14 ở tập phát triển; ở tập kiểm tra ±30 giây −0,002 đến +0,097, nên mới là xu hướng.
-`LIVECLIP_SEG_MIN_RUN` là ngưỡng gộp đoạn món ngắn (trống = 30 giây); hạ xuống 20 không hơn ở cả hai tập.
+Các số trên gộp đoạn món ngắn hơn 30 giây vào món đang chạy.
+
+**Gộp 20 giây khi live (21/12):** luật gộp 30 giây xoá cả món Gemini đã tách đúng mà host chỉ nói 15–30 giây. Docker đặt
+`LIVECLIP_SEG_MIN_RUN=20` cho phòng live; đặt 30 để về như cũ. Chuỗi offline (`pipeline/run_session.py`) và dòng
+`model_registry` vẫn là 30, vì các số offline đã công bố đo ở mức đó.
+
+| Tập | Cắt câu | Món nhận ra, 30 → 20 giây | ±15 giây | ±30 giây |
+|---|---|---|---|---|
+| Phát triển | 18 giây | 203 → 205/229 | 0,72 → 0,73 | 0,78 → 0,78 |
+| | có dấu câu | 198 → 203/229 | 0,73 → 0,72 | 0,79 → 0,78 |
+| Kiểm tra giữ riêng (trung bình 3 lần gọi) | 18 giây | 60,3 → 63,7/71 | 0,73 → 0,74 | 0,81 → 0,80 |
+| | có dấu câu | 61,3 → 63,3/71 | 0,76 → 0,75 | 0,86 → 0,84 |
+
+Thêm được món, đổi lại có thêm vài đoạn cắt dư nên F1 ±30 giây giảm nhẹ.
 
 Phòng live thật `tt_cool.coolmate_20261221_0159` (15 phút): 170 câu, trung bình 5,2 giây, 2 câu dài từ 17 giây; câu ra
 trễ trung vị 16 giây (hai phòng cắt cũ 32–33 giây); 4 món, 14 clip xuất đủ. Chưa đo lại độ chính xác của pha và clip với
