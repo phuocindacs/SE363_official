@@ -191,11 +191,10 @@ Chạy 24/11 22:06 trên 44 kênh cũ: 19 kênh đang live, đông nhất vinami
 - **Nhật ký:** `gdrive:LiveClip/chain/runs/<run>.json` (trạng thái, số phiên đã đẩy, lần nối, lỗi), xem bằng `status`.
 - **Tự dừng:** có cờ `chain/STOP`, Drive còn dưới `MIN_FREE_GB` (30 GB), quá `UNTIL` hoặc quá `MAX_GEN`.
 
-Các bước (mọi lệnh cùng một tài khoản Kaggle; thêm `--token-file ~/.kaggle_2/access_token.txt` trước tên lệnh để
-dùng tài khoản thứ hai):
+Các bước (mọi lệnh cùng một tài khoản Kaggle; token để chỗ khác thì thêm `--token-file <file>` trước tên lệnh):
 
 ```bash
-python collect/kaggle_chain.py creds --kaggle-token ~/.kaggle_boo/access_token.txt   # một lần, và mỗi khi làm mới token Drive
+python collect/kaggle_chain.py creds --kaggle-token <file token API>   # một lần, và mỗi khi làm mới token Drive
 python collect/kaggle_chain.py code             # mỗi khi sửa collect_live.py, channels_v4.csv hay cấu hình
 python collect/kaggle_chain.py start --mode test   # thử cả vòng ~40 phút, ghi vào gdrive:LiveClip/chain_test
 python collect/kaggle_chain.py status --mode test
@@ -217,7 +216,7 @@ bỏ lại trên Kaggle. Phiên mở ngay trước giờ dừng cũng được l
 **Quay thành mảnh 5 phút (25/11 tối):** `collect_live.py --chunk-seconds 300` chạy một ffmpeg suốt live, muxer segment tự mở file mới `parts/part_00000.ts`… ở khung hình khoá sau mỗi ~5 phút; `parts.csv` ghi tên mảnh, giây bắt đầu, kết thúc. Mảnh nối liền (thử 25/11: hở ≤ 0,001 giây), không còn cắt phiên 2 giờ (trước đó mỗi lần cắt hở ~63 giây). Notebook mỗi phút chuyển các mảnh đã xong lên Drive (video trên Drive trễ ~5–6 phút so với live), mỗi 5 phút chép các file sự kiện; phiên xong thì ghi `meta.json` (có `n_parts`, `max_part_gap_s`). Ghép thành video: `python collect/merge_parts.py gdrive:LiveClip/raw_chain/<phiên> [--from S --to S] [--check]` (tải mảnh cần về `data/.cache`, nối `-c copy`; ghép cả phiên thì `t` của video trùng `t` của comment).
 
 Cấu hình quay (kênh `CHANNELS_FILE = channels_v4.csv`, chất lượng, số live cùng lúc, `RUN_HOURS`, `UNTIL`…) nằm trong
-chuỗi `CONFIG` của `kaggle_chain.py`. Sửa xong chạy `code`, phiên kế tiếp sẽ dùng bản mới. `channels_v4.csv`: `roborockmaylausan`; `cerave.vn` đã tắt vì không phải kênh CeraVe (tài khoản cá nhân).
+chuỗi `CONFIG` của `kaggle_chain.py`. Sửa xong chạy `code`, phiên kế tiếp sẽ dùng bản mới. `channels_v4.csv`: `roborockmaylausan`; `cerave.vn` đã tắt vì không phải kênh của hãng CeraVe.
 `scout.py` giờ in tên hiển thị, số người theo dõi, lần live gần nhất để kiểm đúng kênh shop trước khi thêm.
 
 Cần biết:
@@ -226,8 +225,7 @@ Cần biết:
   đổi `rclone.conf` (reconnect, đổi tài khoản) thì chạy lại `kaggle_chain.py creds`.
 - **Dung lượng:** `hd` tốn khoảng 850 MB mỗi giờ mỗi kênh. Quay 24/7 nhiều kênh sẽ đầy Drive nhanh: chọn ít kênh,
   hạ `QUALITY`, hoặc đặt `UNTIL`.
-- **Điều khoản Kaggle:** chưa kiểm Kaggle có cho chạy nối liên tục kiểu này không. Nên chạy bằng tài khoản Kaggle của chính
-  mình, không dùng tài khoản của người khác.
+- **Điều khoản Kaggle:** nhóm chưa kiểm Kaggle có cho chạy nối liên tục kiểu này không; đọc điều khoản trước khi dùng lại.
 - Test không cần mạng (Drive giả, Kaggle giả, hai đời liên tiếp): `python collect/test_kaggle_chain.py`.
 
 ## Lưu ý

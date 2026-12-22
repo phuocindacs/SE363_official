@@ -34,6 +34,8 @@ Từ một phiên TikTok Live bán hàng tiếng Việt: tách từng sản ph�
 | Clip Đạt + Tạm trùng clip đáp án | 94% đoạn nhãn, 82% cả chuỗi | tập kiểm tra giữ riêng, 71 món |
 | Tiền LLM khi live | 0,4–0,6 USD mỗi giờ | các phòng live thật 8–12/12 |
 
+**Vì sao 3 nhóm pha:** nhóm bắt đầu với 7 pha (macro-F1 0,61) rồi gộp còn 3 nhóm, vì shop chỉ cần biết host đang giới thiệu món, đang chốt giá hay đang nói chuyện khác. F1 từng pha, thí nghiệm so 3 nhóm với 7 pha và phần thông tin bị mất khi gộp ở [highlight/so_pha.md](highlight/so_pha.md).
+
 Chi tiết từng phần ở README của thư mục tương ứng, nhất là [stream/README.md](stream/README.md) và [model/README.md](model/README.md).
 
 ## Nhóm
@@ -89,7 +91,7 @@ Trong 51 phiên dùng được, 6 phiên bỏ tiếp, không có trong bộ data
 
 Ngành thực phẩm bỏ khỏi phạm vi từ 29/10 vì chỉ có một shop (Vinamilk). Phiên Vinamilk còn lại `vinamilk.official_20261027_0801` giữ lại và chỉ nằm ở phía train.
 
-Thư mục `LiveClip/dataset` mở cho mọi người có link. Bộ này không có tên hay mã người xem. Thư mục video raw để chế độ Restricted, vì `comments.jsonl` có lời người xem: ai cần dùng thì bấm **Request access**. Dữ liệu chỉ dùng cho nghiên cứu trong môn học, không đăng lại video.
+Các thư mục `LiveClip/dataset`, `LiveClip/raw`, `LiveClip/online` và file `manifest.csv` mở cho mọi người có link (chỉ xem). Bộ `dataset` không có tên hay mã người xem. Thư mục `raw` có lời bình luận của người xem trong `comments.jsonl`, mã người xem đã được băm (`user_hash`). Dữ liệu chỉ dùng cho nghiên cứu trong môn học, không đăng lại video.
 
 ## Nhãn
 

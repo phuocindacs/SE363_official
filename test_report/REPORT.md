@@ -6,7 +6,7 @@ Nhánh `claude/brave-hopper-mixng1` @ 29051d1 cộng các sửa ở lần này. 
 
 | Bước | Kết quả | Ghi chú |
 |---|---|---|
-| A preflight | PASS có điều kiện | Chỉ còn mục `gemini_api_key` và provider `google`; chạy bằng proxy Kaggle (`kaggle5`) thay thế. |
+| A preflight | PASS có điều kiện | Chỉ còn mục `gemini_api_key` và provider `google`; chạy bằng proxy Kaggle thay thế. |
 | B test không cần stack | PASS | 21 file `stream/test_*.py`; một số SKIP do thiếu trọng số/cache (`logs/B_tests.log`). |
 | C UI với mock | PASS | 17/17, không pageerror/console.error (`C_ui_results.json`). |
 | D stack thật | PASS | Kafka, PostgreSQL, API, 4 job Spark lên; `export` cần `rclone.conf` giả (remote local). |

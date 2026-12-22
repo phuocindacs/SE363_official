@@ -24,8 +24,7 @@ pipeline/tien_ich.py) học từ nhãn phía train, bỏ chính phiên đang ch�
 
 Tốn tiền: chỉ phần thẻ món khi --card-provider deepseek (mỗi món một lời gọi, bật suy nghĩ; một phiên 2 giờ ~30–60
 món, ước vài US cent tới ~0,2 USD). Tách món (24/11, Daniel chốt) bằng Gemini 3 Flash: lúc thử nghiệm gọi qua proxy
-Kaggle (`--seg-provider kaggle|kaggle2`, hạn mức 10 USD/ngày mỗi tài khoản), lúc demo thật gọi API Google (Tier 1,
-~0,2 USD/giờ live). Qwen trường (`--seg-provider uit-qwen`) miễn phí nhưng cần mạng UIT hoặc VPN.
+Kaggle (`--seg-provider kaggle`), chạy lâu dài thì gọi API Google (~0,2 USD/giờ live). Qwen trường (`--seg-provider uit-qwen`) miễn phí nhưng cần mạng UIT hoặc VPN.
 """
 
 import argparse

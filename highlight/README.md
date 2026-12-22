@@ -128,9 +128,23 @@ bảng cho shop.
 ## Mặc định 3 nhóm (24/11, Daniel chốt)
 
 Từ 24/11 hệ thống dùng pha 3 nhóm (BAN / GIA_CHOT / KHAC): `chon_hl.py` và `pipeline/run_session.py` mặc định
-`--groups 3` (trọng số `weights_g3.json`, PhoBERT lần `20261124_0252`, không có `weak_hl`). Lý do: macro-F1 3 nhóm 0,78
-so với 7 pha 0,61 dễ bảo vệ hơn khi vấn đáp, highlight ngang nhau (bảng dưới), còn phần lý do chi tiết theo pha không
-cần nữa vì clip được chấm theo xếp hạng top 3 và thang điểm `thang_diem_clip_v1.md`.
+`--groups 3` (trọng số `weights_g3.json`, PhoBERT lần `20261124_0252`, không có `weak_hl`).
+
+Vì sao 3 nhóm:
+
+- **Đủ cho việc shop cần:** cắt clip, xem món nào đã báo giá và lúc nào nói ngoài lề, tô màu lời host trên trang. Cả ba
+  chỉ cần biết host đang giới thiệu món, đang chốt giá hay đang nói chuyện khác.
+- **Clip gần như không đổi:** Hit@0.5 trên món nhãn đều 63% với 7 pha và 3 nhóm; trên món máy tách chênh vài điểm,
+  trong mức nhiễu (bảng ở mục "Nhánh ba-lop").
+- **Nhãn pha hiện cho shop ít sai hơn:** macro-F1 0,78 so với 0,61 của 7 pha. Phần lớn chênh lệch là do bài ít lớp hơn,
+  không phải do model giỏi hơn.
+- **Không phụ thuộc pha hiếm:** DEMO chỉ có ở một số shop (số theo shop ở `model/README.md`).
+
+Cái mất: pha không còn tách riêng đoạn thử món và đoạn nêu công dụng. Bù lại, lượt LLM chấm clip chỉ ra câu host thử món
+và câu nêu công dụng làm bằng chứng (`cham_clip.py`, prompt `clip_j2`).
+
+Kiểm lại 22/12: đưa nhãn 7 pha cho LLM không làm phần giải thích clip chi tiết hơn 3 nhóm, kể cả với nhãn đáp án. Bảng số
+và giới hạn ở [so_pha.md](so_pha.md).
 
 Các bảng trước mục này chạy 7 pha: muốn ra lại thì thêm `--groups 7` (vd `eval --side test --groups 7` → `eval_test.md`;
 mặc định giờ ghi `eval_test_g3.md`; `topk`, `loss`, `viewers`, `viewgate` cũng thêm `_g3` vào tên file).
@@ -161,7 +175,7 @@ thử/cho xem" dù chỉ có lời; câu thừa về mở/kết). Test chạy m�
   flash, khác model viết): ý có trong lời host 96–98%, lý do không ý nào bịa 80–88% (explain nhãn 83%, Qwen 88%; pick
   nhãn 80%, Qwen 84%). Ý bị đánh không có: có ý thêm thật (giá cũ, công nghệ không nói trong clip), có ý giám khảo khắt
   khe ("đây là đoạn yếu").
-- Chi phí Sonnet cả bước 24/11 (thẻ 2 bộ + highlight 4 bộ + thử train): 5,15 USD (`kaggle b quota`), hạn mức 10 USD/ngày.
+- Chi phí Sonnet cả bước 24/11 (thẻ 2 bộ + highlight 4 bộ + thử train): 5,15 USD.
 
 ### Món do Gemini 3 Flash tách (24/11, khi Qwen trường hỏng)
 
@@ -240,7 +254,7 @@ biết clip "được khán giả thích" thì cần số liệu khác (vd lư�
 Chia theo độ đông (`--min-viewers/--max-viewers`, train): cửa sổ trung vị < 30 người (50 món) và ≥ 30 người (169
 món) đều ~0,5; cửa sổ đông nhất trong dữ liệu (≥ 80 người, 84 món: cocoon, concung, realpewpew) người xem trung bình
 0,49, tăng trong clip 0,54, comment 0,51. Kết luận chỉ đúng cho live đến ~170 người xem; kênh vài nghìn người (vd
-CeraVe, Daniel thấy 24/11) chưa có dữ liệu.
+CeraVe) chưa có dữ liệu.
 
 ### Lọc theo phân vị người xem của phiên (ý Daniel 24/11, `chon_hl.py viewgate`)
 
