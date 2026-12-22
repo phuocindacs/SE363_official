@@ -1,0 +1,57 @@
+# Lớp phủ để đưa bản MVP ra Internet qua Cloudflare Tunnel cho vài người dùng thử.
+#
+#   docker compose -f docker/compose.yml -f docker/compose.public.yml --env-file docker/.env \
+#       up -d kafka postgres spark export api airflow tunnel
+#
+# Chỉ có `api` (trang web) được tunnel đưa ra ngoài, và api đòi mã truy cập (LIVECLIP_ACCESS_CODE).
+# Kafka UI, Spark UI, Airflow UI, Dashboard, Postgres, Kafka chỉ nghe 127.0.0.1 trên máy chạy Docker,
+# vì các dịch vụ này không có đăng nhập. Cần Docker Compose >= 2.24 (cú pháp !override).
+services:
+  tunnel:
+    # Mặc định là "quick tunnel": không cần tài khoản Cloudflare, link dạng https://<ngẫu-nhiên>.trycloudflare.com
+    # in ra trong log (docker logs liveclip-tunnel). Link đổi mỗi lần bật lại container.
+    # Muốn link cố định: tạo named tunnel trong Cloudflare Zero Trust, đặt TUNNEL_TOKEN trong docker/.env
+    # (token là bí mật, không commit) và đổi command thành: tunnel --no-autoupdate run
+    image: cloudflare/cloudflared:latest
+    container_name: liveclip-tunnel
+    depends_on:
+      - api
+    command: tunnel --no-autoupdate --url http://api:8700
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    restart: unless-stopped
+
+  api:
+    restart: unless-stopped
+    environment:
+      LIVECLIP_ACCESS_CODE: ${LIVECLIP_ACCESS_CODE:?Đặt LIVECLIP_ACCESS_CODE trong docker/.env trước khi mở ra Internet}
+      LIVECLIP_MAX_ROOMS: ${LIVECLIP_MAX_ROOMS:-2}
+      LIVECLIP_MAX_MINUTES: ${LIVECLIP_MAX_MINUTES:-30}
+      LIVECLIP_MAX_UPLOAD_MB: ${LIVECLIP_MAX_UPLOAD_MB:-1024}
+    ports: !override
+      - "127.0.0.1:${API_PORT:-8700}:8700"
+
+  kafka:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:${KAFKA_HOST_PORT:-9092}:9092"
+  kafka-ui:
+    ports: !override
+      - "127.0.0.1:${KAFKA_UI_PORT:-8088}:8080"
+  postgres:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+  spark:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:${SPARK_UI_PORT:-4040}:4040"
+  export:
+    restart: unless-stopped
+  airflow:
+    restart: unless-stopped
+    ports: !override
+      - "127.0.0.1:${AIRFLOW_PORT:-8081}:8080"
+  dashboard:
+    ports: !override
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"

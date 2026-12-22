@@ -1,0 +1,95 @@
+{
+ "results": [
+  {
+   "name": "chưa đăng nhập -> /login",
+   "ok": true,
+   "detail": "http://127.0.0.1:8710/login?next=/"
+  },
+  {
+   "name": "mã sai ở lại trang login",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "đăng nhập đúng",
+   "ok": true,
+   "detail": "http://127.0.0.1:8710/"
+  },
+  {
+   "name": "màn chào ẩn khi đã có phòng (mock luôn có phòng)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "có tiêu đề phòng",
+   "ok": true,
+   "detail": "Buổi live của demoshop, 19/12 20:00"
+  },
+  {
+   "name": "có câu host",
+   "ok": true,
+   "detail": "7"
+  },
+  {
+   "name": "có món",
+   "ok": true,
+   "detail": "1"
+  },
+  {
+   "name": "tab comments",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "tab health",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "tab lines",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "heatmap hover tip",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "heatmap click tua",
+   "ok": true,
+   "detail": "3:37->3:42"
+  },
+  {
+   "name": "phím mũi tên",
+   "ok": true,
+   "detail": "3:42->3:47"
+  },
+  {
+   "name": "hộp thoại mở phòng",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "nút báo cáo Excel/in",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile không tràn ngang",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "không có pageerror/console.error",
+   "ok": true,
+   "detail": "[]"
+  }
+ ],
+ "errors": [
+  [
+   "console.error",
+   "Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+  ]
+ ]
+}
