@@ -143,6 +143,9 @@ Vì sao 3 nhóm:
 Cái mất: pha không còn tách riêng đoạn thử món và đoạn nêu công dụng. Bù lại, lượt LLM chấm clip chỉ ra câu host thử món
 và câu nêu công dụng làm bằng chứng (`cham_clip.py`, prompt `clip_j2`).
 
+Kiểm lại 22/12: đưa nhãn 7 pha cho LLM không làm phần giải thích clip chi tiết hơn 3 nhóm, kể cả với nhãn đáp án. Bảng số
+và giới hạn ở [so_pha.md](so_pha.md).
+
 Các bảng trước mục này chạy 7 pha: muốn ra lại thì thêm `--groups 7` (vd `eval --side test --groups 7` → `eval_test.md`;
 mặc định giờ ghi `eval_test_g3.md`; `topk`, `loss`, `viewers`, `viewgate` cũng thêm `_g3` vào tên file).
 Top 3 clip với 3 nhóm (`topk --side test` → `topk_test_g3.md`), công thức, Hit@1 / Hit@3 / Hit@3 hoặc alt: món nhãn
@@ -172,7 +175,7 @@ thử/cho xem" dù chỉ có lời; câu thừa về mở/kết). Test chạy m�
   flash, khác model viết): ý có trong lời host 96–98%, lý do không ý nào bịa 80–88% (explain nhãn 83%, Qwen 88%; pick
   nhãn 80%, Qwen 84%). Ý bị đánh không có: có ý thêm thật (giá cũ, công nghệ không nói trong clip), có ý giám khảo khắt
   khe ("đây là đoạn yếu").
-- Chi phí Sonnet cả bước 24/11 (thẻ 2 bộ + highlight 4 bộ + thử train): 5,15 USD (`kaggle b quota`), hạn mức 10 USD/ngày.
+- Chi phí Sonnet cả bước 24/11 (thẻ 2 bộ + highlight 4 bộ + thử train): 5,15 USD.
 
 ### Món do Gemini 3 Flash tách (24/11, khi Qwen trường hỏng)
 
@@ -251,7 +254,7 @@ biết clip "được khán giả thích" thì cần số liệu khác (vd lư�
 Chia theo độ đông (`--min-viewers/--max-viewers`, train): cửa sổ trung vị < 30 người (50 món) và ≥ 30 người (169
 món) đều ~0,5; cửa sổ đông nhất trong dữ liệu (≥ 80 người, 84 món: cocoon, concung, realpewpew) người xem trung bình
 0,49, tăng trong clip 0,54, comment 0,51. Kết luận chỉ đúng cho live đến ~170 người xem; kênh vài nghìn người (vd
-CeraVe, Daniel thấy 24/11) chưa có dữ liệu.
+CeraVe) chưa có dữ liệu.
 
 ### Lọc theo phân vị người xem của phiên (ý Daniel 24/11, `chon_hl.py viewgate`)
 

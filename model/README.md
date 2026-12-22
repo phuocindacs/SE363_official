@@ -246,7 +246,7 @@ PhoBERT ctx2 (trung bình 3 seed, lần 13/11) chọn trên dev; test chạy m�
 
 ## Fine-tune VLM cho DEMO (22/11, `model/demo_vlm.py`)
 
-Hướng này nảy ra sau khi probe CLIP ở trên không giúp (số đó có cả test), nên khi báo cáo cần ghi là thử sau khi đã
+Hướng này nảy ra sau khi probe CLIP ở trên không giúp (số đó có cả test), tức là thử sau khi đã
 xem test. Mọi lựa chọn (3 epoch cố định, ngưỡng, trọng số ghép) đều không nhìn test; test chấm một lần.
 
 - **Model:** Qwen3-VL-2B-Instruct + LoRA r16 (peft 0.22.0, gắn cả phần chữ `q/k/v/o_proj` lẫn khối ảnh `qkv/proj`),
@@ -292,8 +292,8 @@ trên logit PhoBERT ctx2 và VLM, khớp trên dev):
   Chạy thật tốn 2 lần gọi VLM 2B mỗi câu (2 seed), nặng hơn PhoBERT nhiều.
 - **Quyết định: không gom thêm DEMO ở bản này.** DEMO tùy cách bán của từng shop: 5 trên 17 shop không có câu nào
   (concung, sunhouse, vinamilk, babibo, bibomart), còn yody và cocoon chiếm 230/467 câu. Gom thêm từ các shop hay demo sẽ
-  làm train lệch về thời trang và mỹ phẩm. Hệ thống dùng 3 nhóm pha nên DEMO nằm trong BAN, và highlight gần như không đổi khi
-  gộp (`highlight/README.md`). Nếu sau này cần lại pha DEMO riêng thì phải gán thêm câu DEMO ở nhiều shop khác nhau.
+  làm train lệch về thời trang và mỹ phẩm. Hệ thống dùng 3 nhóm pha nên DEMO nằm trong BAN, và highlight gần như
+  không đổi khi gộp (`highlight/README.md`, thí nghiệm ở `highlight/so_pha.md`). Nếu sau này cần lại pha DEMO riêng thì phải gán thêm câu DEMO ở nhiều shop khác nhau.
 
 ## PhoBERT 3 nhóm (24/11, nhánh ba-lop)
 
@@ -311,7 +311,7 @@ Train thẳng 3 nhóm không hơn train 7 pha rồi gộp: không cần model ri
 cao hơn 7 pha (0,61) phần lớn vì ít lớp (đoán bừa 3 lớp ~0,33); kappa 7 pha 0,60, gộp 3 nhóm 0,69.
 
 **24/11 Daniel chốt 3 nhóm cho hệ thống** (pipeline và highlight mặc định `--groups 3`, model là lần `20261124_0252`).
-Khi báo cáo nên ghi rõ: 0,78 cao hơn 0,61 phần lớn vì bài toán ít lớp hơn, không phải model tốt hơn; DEMO vẫn yếu (0,33)
+0,78 cao hơn 0,61 phần lớn vì bài toán ít lớp hơn, không phải model tốt hơn; DEMO vẫn yếu (0,33)
 nhưng nằm trong BAN cùng INTRO, BENEFIT.
 
 ## PhoBERT + LightGBM (25/11, `model/stack.py`)
