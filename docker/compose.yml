@@ -273,9 +273,20 @@ services:
       POSTGRES_DSN: postgresql://liveclip:liveclip@postgres:5432/liveclip
       LIVECLIP_DATA: /app/data
       LIVECLIP_SPEECH_LLM: ${LIVECLIP_SPEECH_LLM:-0}
-      LIVECLIP_SPEECH_PROVIDER: ${LIVECLIP_SPEECH_PROVIDER:-kaggle}
+      # same account as segmenting unless set: a proxy key lives one hour, and only accounts with a token file renew it
+      LIVECLIP_SPEECH_PROVIDER: ${LIVECLIP_SPEECH_PROVIDER:-${LIVECLIP_SEG_PROVIDER:-kaggle}}
       LIVECLIP_SPEECH_MODEL: ${LIVECLIP_SPEECH_MODEL:-google/gemini-3-flash-preview}
       KAGGLE_BENCHMARKS_ENV: /run/secrets/kaggle_benchmarks.env
+      KAGGLE_BENCHMARKS_2_ENV: /run/secrets/kaggle_benchmarks_2.env
+      KAGGLE_2_TOKEN_FILE: /run/secrets/kaggle_2_token.txt
+      KAGGLE_BENCHMARKS_3_ENV: /run/secrets/kaggle_benchmarks_3.env
+      KAGGLE_3_TOKEN_FILE: /run/secrets/kaggle_3_token.txt
+      KAGGLE_BENCHMARKS_4_ENV: /run/secrets/kaggle_benchmarks_4.env
+      KAGGLE_4_TOKEN_FILE: /run/secrets/kaggle_4_token.txt
+      KAGGLE_BENCHMARKS_5_ENV: /run/secrets/kaggle_benchmarks_5.env
+      KAGGLE_5_TOKEN_FILE: /run/secrets/kaggle_5_token.txt
+      KAGGLE_BENCHMARKS_6_ENV: /run/secrets/kaggle_benchmarks_6.env
+      KAGGLE_6_TOKEN_FILE: /run/secrets/kaggle_6_token.txt
       GEMINI_KEY_FILE: /run/secrets/gemini_api_key
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     volumes:
