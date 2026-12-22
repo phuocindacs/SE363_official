@@ -115,7 +115,8 @@ async function applySnapshot(snap, fresh) {
 
 async function openRoom(sid) {
   if (S.es) S.es.close();
-  Object.assign(S, { room: sid, lines: new Map(), products: [], sel: new Map(), follow: true, nComments: 0, lastT: 0, hadError: false });
+  clearInterval(S.watch);
+  Object.assign(S, { cmtSeq: 0, room: sid, lines: new Map(), products: [], sel: new Map(), follow: true, nComments: 0, lastT: 0, hadError: false });
   $("#lines").innerHTML = ""; $("#products").innerHTML = ""; $("#comments").innerHTML = "";
   setBanner("");
   let snap;
@@ -131,19 +132,14 @@ async function openRoom(sid) {
 function connect(sid) {
   const es = new EventSource(`/api/rooms/${encodeURIComponent(sid)}/stream`);
   S.es = es;
-  const ok = (fn) => (e) => { if (S.hadError && !$("#banner").hidden) setBanner(""); fn(JSON.parse(e.data)); };
+  const ok = (fn) => (e) => { S.lastEvent = Date.now(); if (S.hadError && !$("#banner").hidden) setBanner(""); fn(JSON.parse(e.data)); };
   es.addEventListener("sentences", ok((d) => addLines(d, true)));
   es.addEventListener("products", ok((d) => setProducts(d)));
   es.addEventListener("comments", ok((d) => addComments(d, true)));
   es.addEventListener("stats", ok(setStats));
   es.addEventListener("health", ok(setHealth));
-  es.addEventListener("session", ok((d) => {
-    S.session = d; setTally();
-    if (d.status !== "running") $("#clock").textContent = tc(nowT());
-    setProducts(S.products); updateNowSelling();
-    const opt = [...$("#room").options].find((o) => o.value === S.room);
-    if (opt && d.status !== "running") opt.textContent = opt.textContent.replace("đang chạy", "đã xong");
-  }));
+  es.addEventListener("session", ok(onSession));
+  watchStream(sid);
   es.onopen = async () => {
     if (!S.hadError) return;
     // vừa nối lại sau khi mất kết nối: lấy lại snapshot để không thiếu câu, món, clip trong lúc mất mạng
@@ -154,6 +150,35 @@ function connect(sid) {
     S.hadError = true;
     setBanner(e && e.data ? "Máy chủ đang bận, dữ liệu mới có thể chậm vài giây." : "Mất kết nối với máy chủ, đang thử lại. Dữ liệu cũ vẫn xem được.", "warn");
   };
+}
+
+function onSession(d) {
+  S.session = d; setTally();
+  if (d.status !== "running") $("#clock").textContent = tc(nowT());
+  setProducts(S.products); updateNowSelling();
+  const opt = [...$("#room").options].find((o) => o.value === S.room);
+  if (opt && d.status !== "running") opt.textContent = opt.textContent.replace("đang chạy", "đã xong");
+}
+
+// Some proxies (Cloudflare quick tunnel) answer the event stream with 200 and never deliver a byte.
+// The server sends stats every few seconds, so a silent stream means: read the snapshot instead.
+const STREAM_SILENT_MS = 12000, POLL_EVERY_MS = 4000;
+function watchStream(sid) {
+  clearInterval(S.watch);
+  S.lastEvent = Date.now();
+  let busy = false;
+  S.watch = setInterval(async () => {
+    if (busy || S.room !== sid || Date.now() - S.lastEvent < STREAM_SILENT_MS) return;
+    busy = true;
+    try {
+      const snap = await api(`/api/rooms/${encodeURIComponent(sid)}/snapshot`);
+      if (S.room !== sid) return;
+      const changed = snap.session.status !== S.session.status;
+      await applySnapshot(snap, false);
+      addComments(snap.comments, true);
+      if (changed) onSession(snap.session);
+    } catch { /* next round */ } finally { busy = false; }
+  }, POLL_EVERY_MS);
 }
 
 function updateTitle() {
@@ -320,6 +345,10 @@ function addComments(rows, live) {
   const box = $("#comments");
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   for (const c of rows) {
+    if (c.seq != null) { // polling re-reads old comments: show each one once
+      if (c.seq <= S.cmtSeq) continue;
+      S.cmtSeq = c.seq;
+    }
     const li = document.createElement("li");
     if (live) li.className = "fresh";
     li.innerHTML = `<time>${tc(c.t)}</time><span>${esc(c.text)}</span>`;

@@ -1,6 +1,6 @@
-# Triển khai bản MVP cho thầy cô dùng thử
+# Triển khai bản MVP để dùng thử
 
-Mục tiêu: một đường link để tối đa vài người (dưới 5) mở trang, bấm chạy thử và thấy hệ thống hoạt động. Hệ thống chạy trên máy của Tân (Docker), mở ra Internet qua Cloudflare Tunnel, có mã truy cập.
+Mục tiêu: một đường link để tối đa vài người (dưới 5) mở trang, bấm chạy thử và thấy hệ thống hoạt động. Hệ thống chạy trên một máy của nhóm (Docker), mở ra Internet qua Cloudflare Tunnel, có mã truy cập.
 
 ## Trạng thái kiểm chứng (đọc trước)
 
@@ -10,25 +10,25 @@ Mục tiêu: một đường link để tối đa vài người (dưới 5) mở
 | Cổng mã truy cập, khoá đăng nhập sai, giới hạn phòng/phút/upload | Có, test tự động | `stream/test_guard.py` |
 | `docker/compose.public.yml` ghép đúng (chỉ `api` ra tunnel, cổng khác chỉ 127.0.0.1) | Có, `docker compose config` | trong repo |
 | Dự phòng LLM thẻ món có Gemini flash-lite | Có, `stream/test_m3.py` (giả lập) | trong repo |
-| Stack thật (Kafka, Spark, PhoBERT, Postgres) với UI mới | **Chưa**: container làm việc không có dữ liệu, trọng số, Docker daemon | cần chạy trên máy Tân |
-| Gọi Gemini bằng khoá riêng | **Chưa**: chưa có khoá trong môi trường làm việc | cần chạy trên máy Tân |
-| Cloudflare Tunnel | **Chưa** | cần chạy trên máy Tân |
+| Stack thật (Kafka, Spark, PhoBERT, Postgres) với UI mới | Có, chạy thật 20/12 trên video có sẵn: 71 câu, 6 món, 9 clip | `test_report/REPORT.md` |
+| Gọi Gemini bằng khoá riêng | **Chưa**: mới chạy qua proxy Kaggle | `test_report/REPORT.md` |
+| Cloudflare Tunnel | Một phần: đăng nhập và xem phòng được; quick tunnel không truyền cập nhật trực tiếp (SSE) | `test_report/REPORT.md` |
 
-Vì vậy bước 5 và bước 6 bên dưới là lần chạy thật đầu tiên. Làm trước buổi thuyết trình ít nhất 2 ngày.
+Cần cập nhật trực tiếp qua link thì dùng named tunnel (bước 5). Làm các bước dưới trước khi cần dùng ít nhất 2 ngày.
 
 ## Bước 1. Lấy code mới
 
 ```bash
-git fetch origin claude/brave-hopper-mixng1
+git fetch origin main
 ```
 
 ```bash
-git checkout claude/brave-hopper-mixng1
+git checkout main && git pull
 ```
 
 Trang web và API đọc code qua `../:/app/src:ro`, nên không cần build lại image; chỉ cần khởi động lại container `api`.
 
-## Bước 2. Khoá Gemini (Tân tự làm, không gửi vào chat)
+## Bước 2. Khoá Gemini (không đưa vào git)
 
 1. Lấy khoá tại Google AI Studio, bật thanh toán Tier 1 nếu cần quota cao hơn.
 2. Lưu khoá vào file một dòng `data/.secrets/gemini_api_key` (không dấu cách, không xuống dòng thừa).
@@ -38,7 +38,7 @@ Trang web và API đọc code qua `../:/app/src:ro`, nên không cần build l�
 
 Chép `docker/.env.example` thành `docker/.env` (nếu chưa có) rồi thêm các dòng trong `docker/.env.public.example`:
 
-- `LIVECLIP_ACCESS_CODE`: chuỗi ngẫu nhiên từ 12 ký tự, sẽ gửi riêng cho thầy cô.
+- `LIVECLIP_ACCESS_CODE`: chuỗi ngẫu nhiên từ 12 ký tự, gửi riêng cho người dùng thử.
 - Ba cặp `LIVECLIP_*_PROVIDER=google` và `LIVECLIP_*_MODEL=gemini-3-flash-preview` (không có tiền tố `google/`).
 - Giới hạn: tối đa 2 phòng cùng lúc, 30 phút mỗi phòng live.
 
@@ -48,7 +48,7 @@ Chép `docker/.env.example` thành `docker/.env` (nếu chưa có) rồi thêm c
 python deploy/preflight.py
 ```
 
-Phải ra "SẴN SÀNG" (không còn mục `FAIL`). Máy cần Docker Compose từ 2.24 và 12 GB RAM cấp cho Docker. Tắt chế độ ngủ của Windows và gắn sạc suốt thời gian thầy cô dùng thử.
+Phải ra "SẴN SÀNG" (không còn mục `FAIL`). Máy cần Docker Compose từ 2.24 và 12 GB RAM cấp cho Docker. Tắt chế độ ngủ của Windows và gắn sạc suốt thời gian dùng thử.
 
 ## Bước 5. Bật hệ thống và lấy link
 

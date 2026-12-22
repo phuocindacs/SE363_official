@@ -1,0 +1,49 @@
+% Số đo end-to-end ngày 22/12/2026 trên một máy (Docker 13,6 GB RAM, 12 luồng, không GPU). LLM qua proxy Kaggle.
+
+\newcommand{\TomTatDo}{Đo end-to-end trên stack thật (2 phòng song song, mỗi phòng 20 phút) cho thấy câu từ trung vị 17,9 giây còn 3,7 giây, số món nhận ra tăng từ \textbf{7 lên 11}, số clip từ \textbf{8 lên 18}, trễ gán pha trung vị sau 5 phút đầu từ \textbf{46 còn 20--21 giây}; đổi lại chi phí LLM gấp đôi và với 4 phòng thì máy không theo kịp ở cả hai cấu hình.}
+
+\newcommand{\KetQuaUCMot}{Trong đợt đo 22/12, mọi phòng mở từ video có sẵn đều chạy và xuất dữ liệu. Thử mở 4 phòng cùng lúc làm lộ một lỗi: mã phòng chỉ có độ phân giải một giây, nên ba phòng cùng một video nhận cùng một mã và ghi đè câu của nhau. Đã sửa (mã trùng được thêm số thứ tự, có test) và đo lại: bốn phòng có bốn mã riêng. Khởi động lại container \ma{api} giữa một phòng đang chạy (131 câu): phòng chuyển từ \emph{đang chạy} sang \emph{đã kết thúc} khi API lên lại.}
+
+\newcommand{\KetQuaUCBay}{Kiểm ngày 22/12 trên stack thật với một phòng đang chạy. \textbf{Mất SSE:} thay \ma{EventSource} của trình duyệt bằng một đối tượng không bao giờ phát sự kiện (mô phỏng quick tunnel; chưa thử lại qua tunnel thật), trang tự chuyển sang hỏi lại snapshot (12 lần trong khoảng một phút) và số câu trên trang tăng từ 111 lên 122 khi database có 124. \textbf{Bố cục:} phát hiện phòng dài 6,4 giờ làm trang rộng 4.026 px trên cửa sổ 1.024 px; sau khi sửa lưới CSS còn 1.009 px (Hình~\ref{fig:ui} chụp phòng đang chạy).}
+
+\newcommand{\DoTruocSau}{%
+Cấu hình \emph{cũ}: cắt câu ở chỗ lặng hoặc cứng ở 18 giây, gộp đoạn món dưới 30 giây, không liệt kê hàng trong đoạn. Cấu hình \emph{mới}: thêm dấu câu rồi mới cắt, ngưỡng gộp 20 giây, bật liệt kê hàng. Hai phòng (hai video CeraVe khác nhau) chạy song song ×1 trong 20 phút, bộ đệm LLM được làm trống, Spark được khởi động 4 phút trước khi mở phòng. Ô ghi \emph{phòng 1 / phòng 2}.
+\begin{table}[ht]\centering
+\caption{Đo end-to-end trước và sau cập nhật}\label{tab:truocsau}
+\begin{tabularx}{\textwidth}{Yrr}
+\toprule\hd Chỉ số & Cũ & Mới\\\midrule
+Số câu & 71 / 71 & 258 / 256\\
+Độ dài câu trung vị (giây) & 17,9 / 17,8 & 3,7 / 3,8\\
+Câu dài từ 17 giây & 62 / 64 & 0 / 1\\
+Trễ gán pha trung vị (giây) & 46 / 46 & 36 / 30\\
+Trễ trung vị, bỏ 5 phút đầu (giây) & 46 / 46 & 21 / 20\\
+Trễ p95 (giây) & 100 / 105 & 99 / 99\\
+Món nhận ra & 3 / 4 & 5 / 6\\
+Clip (có file) & 4 / 4 & 8 / 10\\
+Clip Đạt / Tạm / Chưa đạt (cộng 2 phòng) & 0 / 6 / 2 & 4 / 14 / 0\\
+Thẻ món đầu tiên sau (giây) & 741 / 712 & 713 / 402\\
+Chi phí LLM (USD mỗi giờ mỗi phòng) & 0,29 & 0,57\\
+RAM đỉnh container \ma{api} (GiB) & 1,4 & 3,3\\
+Lỗi gọi LLM / lỗi xuất clip & 0 / 0 & 0 / 0\\
+\bottomrule\end{tabularx}
+\end{table}
+
+\textbf{Cách đọc.} Hai video này không có nhãn, nên số món và số clip cho biết hệ thống \emph{làm ra nhiều hơn}, không chứng minh \emph{đúng hơn}; độ chính xác của dấu câu và ngưỡng gộp dựa trên Bảng~\ref{tab:dau} và mục UC-04. Đây là một lần đo cho mỗi cấu hình. Trễ p95 của cả hai đến từ đoạn đầu khi mô hình còn nạp.
+
+\textbf{Một lần đo bất thường.} Lần chạy đầu của cấu hình mới có trễ gán pha trung vị 226 giây ở cả hai phòng. Các lần chạy sau (hai lần 20 phút và một lần 6 phút) cho trễ trung vị 23--37 giây. Nhóm không tái hiện được và chưa xác định được nguyên nhân.}
+
+\newcommand{\DoNhieuPhong}{%
+Bốn phòng chạy song song, mỗi phòng 10 phút video.
+\begin{table}[ht]\centering
+\caption{Bốn phòng song song trên một máy}\label{tab:nhieuphong}
+\begin{tabularx}{\textwidth}{Yrr}
+\toprule\hd Chỉ số & Cũ & Mới\\\midrule
+Số câu mỗi phòng & 36--44 & 116--134\\
+Trễ gán pha trung vị (giây) & 127 & 191\\
+Trễ p95 (giây) & 251 & 312\\
+\bottomrule\end{tabularx}
+\end{table}
+Cả hai cấu hình đều không theo kịp 4 phòng, nên ước tính trước đây ``một máy chạy 6--8 phòng'' \textbf{không đúng} trên máy này. Điểm nghẽn là mô hình pha chạy CPU: năm PhoBERT mất khoảng 1,6 giây mỗi câu khi máy đang chạy các khâu khác (đo riêng lúc gần rảnh: 0,74--0,96 giây). Cắt câu ngắn làm số câu tăng khoảng 3,6 lần nên tải của J1 tăng tương ứng. Với giới hạn mặc định 2 phòng, hệ thống theo kịp; muốn hơn cần GPU, lượng tử hoá (đã thử: đổi nhãn 12/96 câu) hoặc ít model trong tổ hợp.}
+
+\newcommand{\AnhPhong}{hinh/ui_phong_that.jpg}
+\newcommand{\ChuThichAnh}{Trang xem phòng đang chạy (video CeraVe có sẵn, ×1): lời host tô màu theo pha, món đang bán và thẻ món. Video này không có comment nên biểu đồ độ nóng trống.}

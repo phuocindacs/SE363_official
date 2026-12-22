@@ -51,6 +51,21 @@ def stamp() -> str:
     return datetime.now().strftime("%Y%m%d_%H%M%S")
 
 
+_ISSUED_SIDS: set[str] = set()
+_SID_LOCK = threading.Lock()
+
+
+def unique_sid(base: str) -> str:
+    """Ids carry a one-second stamp, so two opens of one video in the same second (double click, two users) used to
+    share a room id and their sentences overwrote each other. A taken id gets a counter."""
+    with _SID_LOCK:
+        sid, n = base, 2
+        while sid in _ISSUED_SIDS or (ROOMS / f"{sid}.json").exists():
+            sid, n = f"{base}_{n}", n + 1
+        _ISSUED_SIDS.add(sid)
+        return sid
+
+
 def channel_from_link(text: str) -> str:
     """'https://www.tiktok.com/@cerave.vietnam_official/live?x=1', '@cerave.vietnam_official' or the bare name."""
     text = text.strip()
@@ -101,6 +116,7 @@ class Job:
             self.sid = find_live_sid(self.label, self.started)
             if self.sid:
                 self.status = "running"
+                write_room(self.sid, {"source": "live"})  # marks the room as ours, see end_orphan_rooms
         if code is None:
             return
         text = "\n".join(self.tail(30))
@@ -144,6 +160,23 @@ def ensure_launcher() -> None:
     _LAUNCHER = subprocess.Popen([sys.executable, str(ROOT / "stream" / "asr_launcher.py"), "--bootstrap", BOOTSTRAP],
                                  stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT),
                                  env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"})
+
+
+def end_orphan_rooms(running: list[dict], send) -> list[str]:
+    """A restarted API has no child processes, so a room it opened that still says `running` will never get its
+    `end` event: send it here, so the jobs close its products and the page stops waiting. `running` = session rows
+    plus `t` (end of the last sentence). Rooms replayed from the command line have no room file and are left alone."""
+    ended = []
+    for r in running:
+        sid = r["stream_id"]
+        if not read_room(sid):
+            continue
+        body = {"event": "end", "shop": r.get("shop") or "", "channel": r.get("channel") or "",
+                "source": r.get("source") or "", "speed": float(r.get("speed") or 1)}
+        # seq far above the dead producer's counter so it is never taken for a duplicate
+        send(common.TOPIC_SESSIONS, sid, common.make_envelope(sid, float(r.get("t") or 0.0), 10**9, body))
+        ended.append(sid)
+    return ended
 
 
 def find_live_sid(channel: str, since: float) -> str:
@@ -216,13 +249,13 @@ def start_local(key: str, speed: float, with_events: bool, start: float = 0.0, e
     if base is None or not (base / name / "video.mp4").exists():
         raise ValueError(f"Không thấy video {key}")
     d = base / name
-    sid = f"{name}__run_{datetime.now().strftime('%m%d_%H%M%S')}"
+    sid = unique_sid(f"{name}__run_{datetime.now().strftime('%m%d_%H%M%S')}")
     ev = d if with_events and (d / "comments.jsonl").exists() else None
     return start_file(d / "video.mp4", sid, speed, ev, start, end, source="local", label=name)
 
 
 def new_upload_sid(name: str) -> str:
-    return f"up_{slug(Path(name).stem)}_{stamp()}"
+    return unique_sid(f"up_{slug(Path(name).stem)}_{stamp()}")
 
 
 def start_drive(url: str, speed: float) -> Job:
@@ -234,7 +267,7 @@ def start_drive(url: str, speed: float) -> Job:
         raise ValueError(str(ex)) from ex
     folder = f"drive_{fid}"
     out = UPLOADS / folder / "video.mp4"
-    sid = f"{folder}__run_{datetime.now().strftime('%m%d_%H%M%S')}"
+    sid = unique_sid(f"{folder}__run_{datetime.now().strftime('%m%d_%H%M%S')}")
     job = Job("file", f"Drive {fid[:12]}…", sid)
     job.status = "downloading"
     with _LOCK:  # a second click while the same file is downloading must not start another writer on the same .part

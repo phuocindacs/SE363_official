@@ -74,7 +74,7 @@ button { cursor: pointer; }
 
 /* bố cục xem: nội dung chính + cột phải */
 .watch { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; max-width: 1760px; margin: 0 auto; padding: 20px 24px 48px; align-items: start; }
-.maincol { min-width: 0; display: grid; gap: 14px; }
+.maincol { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .side { position: sticky; top: calc(var(--top) + 20px); height: calc(100vh - var(--top) - 40px); min-height: 420px; display: grid; grid-template-rows: auto minmax(0, 1fr); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg); }
 
 /* màn chào */
@@ -171,7 +171,7 @@ body.empty .watch { grid-template-columns: minmax(0, 880px); justify-content: ce
 .health b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 
 /* thẻ món */
-.products { display: grid; gap: 14px; }
+.products { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .product { border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 18px; background: var(--bg); }
 .product.open { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
 .p-head { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: baseline; }
