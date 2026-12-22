@@ -1,0 +1,366 @@
+{
+ "version": "v1-22-12",
+ "note": "Phrases a host should not say on a TikTok Shop live, as heard by ASR (numbers are words). Each phrase is a regular expression on lower-case text without punctuation; {so} = a number, {gap} = up to 3 words, {far} = up to 8 words. 'not' cancels a match when it is found in the same sentence. TikTok publishes rules, not a word list: the phrases are ours, the rule behind each group is in 'sources'. Left out on purpose: brand and country names, 'chết', 'đánh', 'rượu', 'bia' (listed by some blogs, but no official rule was found and hosts say them all the time).",
+ "sources": {
+  "tts_live": {
+   "name": "TikTok Shop Việt Nam - Quy chế Livestream",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=2447213424297748"
+  },
+  "tts_noi_dung": {
+   "name": "TikTok Shop - Chính sách nội dung",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=6837773789480706"
+  },
+  "tts_hieu_lam": {
+   "name": "TikTok Shop - Nội dung gây hiểu lầm",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=6837791128323842"
+  },
+  "tts_dang_ban": {
+   "name": "TikTok Shop - Product Listing Guidelines (3.1.2, 3.1.3, 3.2)",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=6837791128454914&lang=en"
+  },
+  "tts_gia": {
+   "name": "TikTok Shop - Tuyên bố về giá gây hiểu lầm",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=6440994519484176"
+  },
+  "tts_thuong": {
+   "name": "TikTok Shop - Hứa hẹn sai về phần thưởng",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=775807677351696"
+  },
+  "tts_so_sanh": {
+   "name": "TikTok Shop - Chê bai và so sánh sản phẩm",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=775807677056784"
+  },
+  "luat_qc": {
+   "name": "Luật Quảng cáo 2012, Điều 8 khoản 10 và 11",
+   "url": "https://hethongphapluat.com/luat-quang-cao-2012/dieu-8"
+  },
+  "nd_342": {
+   "name": "Nghị định 342/2025/NĐ-CP, Điều 4 và 5",
+   "url": "https://hethongphapluat.com/nghi-dinh-342-2025-nd-cp-huong-dan-luat-quang-cao/chuong-2"
+  },
+  "luat_tmdt": {
+   "name": "Luật Thương mại điện tử 122/2025/QH15, Điều 24 (đọc qua báo VOV)",
+   "url": "https://vov.vn/kinh-te/nguoi-livestream-ban-hang-can-biet-dieu-nay-tu-ngay-17-post1308364.vov"
+  },
+  "subiz": {
+   "name": "Subiz - từ bị cấm khi livestream",
+   "url": "https://subiz.com.vn/blog/tu-bi-cam-khi-livestream-tiktok.html"
+  },
+  "ghn": {
+   "name": "GHN - các từ bị cấm trên TikTok Shop",
+   "url": "https://ghn.vn/blogs/tip-ban-hang/cac-tu-bi-cam-tren-tiktok-shop"
+  },
+  "ghtk": {
+   "name": "GHTK - danh sách từ bị cấm",
+   "url": "https://ghtk.vn/blog/danh-sach-nhung-tu-bi-cam-tren-tiktok-moi-nhat-2025-ban-can-tranh-xa/"
+  },
+  "vneconomy": {
+   "name": "VnEconomy - Né phí bán hàng livestream nhờ \"Zép lào\"",
+   "url": "https://vneconomy.vn/ne-phi-ban-hang-livestream-nho-zep-lao.htm"
+  }
+ },
+ "groups": {
+  "dieu_huong": {
+   "title": "Kéo khách ra ngoài TikTok",
+   "suggest": "Mời khách bấm giỏ hàng hoặc nhắn trong khung chat của TikTok Shop",
+   "severity": 3,
+   "sure": true,
+   "sources": [
+    "tts_live",
+    "tts_noi_dung",
+    "vneconomy",
+    "subiz",
+    "ghtk"
+   ],
+   "find": [
+    "(za|da|gia|ja|ra) ?(lô|lo)",
+    "(dép|zép|giép) lào",
+    "phây ?(búc|bút)",
+    "face ?book",
+    "phở bò",
+    "sàn (cam|xanh|s)",
+    "bên cam",
+    "(shopee|sóp pi|sốp pi|xốp pi|sọp pi)",
+    "(lazada|la da đa|la za đa)",
+    "tele ?gram",
+    "in ?sta ?gram",
+    "(link|linh) ở (bio|bai ô)",
+    "quét mã (qr|quy a|kiu a)",
+    "chuyển khoản {gap}(cho em|cho shop|trước|riêng)",
+    "(link|linh|đường link|đường linh) {gap}(tiểu sử|trang cá nhân|bai ô|bio)",
+    "(tiểu sử|trang cá nhân) {gap}(link|linh)",
+    "ngoài (nền tảng|sàn|tiktok|tích tóc)",
+    "(né|mất|trốn|khỏi) {gap}phí sàn",
+    "(không|đừng|khỏi) {gap}(chốt|đặt) {gap}(ở|trên) đây",
+    "(ứng dụng|áp|app) (xanh|màu xanh|khác)",
+    "(qua|vào|vô|lên|ghé) {gap}(trang web|website|web khác|web riêng|web của|web bên)",
+    "(messenger|mét sen chơ|mess)"
+   ],
+   "not": [
+    "ra lô",
+    "da lo",
+    "ra lo",
+    "gia lo"
+   ]
+  },
+  "so_dien_thoai": {
+   "title": "Đọc số điện thoại trên live",
+   "suggest": "Đừng đọc số trên live, trả lời khách trong khung chat của TikTok Shop",
+   "severity": 3,
+   "sure": true,
+   "sources": [
+    "tts_noi_dung",
+    "vneconomy",
+    "subiz"
+   ],
+   "find": [
+    "(không|0) (ba|năm|bảy|tám|chín|3|5|7|8|9)( (không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|tám|chín|\\d)){7,}",
+    "0[35789]\\d{8}",
+    "(ghi|lưu|gọi|alo|a lô|nhắn) {gap}(số điện thoại|hotline|hót lai) {gap}(này|của em|của shop|bên em|để)",
+    "(gọi|alo|a lô) {gap}(vào|qua|tới|đến) (số|hotline|hót lai)"
+   ],
+   "not": [
+    "(số điện thoại|số) của (mình|chị|anh|khách|bạn)",
+    "shipper"
+   ]
+  },
+  "thong_tin_khach": {
+   "title": "Xin thông tin riêng của khách trước mọi người",
+   "suggest": "Nhờ khách nhắn riêng trong khung chat, đừng để khách viết số ra comment",
+   "severity": 2,
+   "sure": false,
+   "sources": [
+    "tts_noi_dung",
+    "subiz",
+    "ghtk"
+   ],
+   "find": [
+    "(viết|ghi|quăng|thả|để|để lại|đọc|gõ|cho|xin|gửi|nhập|comment|còm|bình luận) {gap}(số điện thoại|số tài khoản|căn cước|địa chỉ|số nhà|tên đường|email|mã o tê pê)( {far}(ra|lên|ở|dưới|xuống|vào|vô) {gap}(đây|dưới|comment|còm|bình luận|khung chat live))",
+    "(cho|xin|gửi) {gap}(số điện thoại|số tài khoản|căn cước)",
+    "(số điện thoại|số tài khoản|căn cước|địa chỉ) {gap}(comment|còm|bình luận|xuống dưới|bên dưới)",
+    "(để lại|comment|còm|bình luận|ghi) {gap}(số điện thoại|số tài khoản|căn cước)"
+   ],
+   "not": [
+    "nhắn riêng",
+    "nhắn tin",
+    "trong chat",
+    "khung chat",
+    "(đừng|không|tránh) {gap}(viết|ghi|để|đọc|gửi|comment|cho|bình luận|công khai)",
+    "(phần|mục|trong) {gap}(đặt hàng|đơn hàng|cài đặt|tài khoản)"
+   ]
+  },
+  "nhu_thuoc": {
+   "title": "Nói như thuốc chữa bệnh",
+   "suggest": "Dùng \"hỗ trợ\", \"giúp da trông…\", và nói đúng công dụng ghi trên bao bì",
+   "severity": 3,
+   "sure": false,
+   "sources": [
+    "nd_342",
+    "tts_hieu_lam",
+    "luat_tmdt",
+    "subiz",
+    "ghtk"
+   ],
+   "find": [
+    "(đặc trị|trị|chữa|điều trị) {gap}(mụn|nám|tàn nhang|thâm|sẹo|rụng tóc|hói|gàu|viêm|đau|ho|bệnh|tiểu đường|mất ngủ|dạ dày|xương khớp|trĩ|ung thư|nấm|vảy nến|chàm)",
+    "(chữa|trị) (khỏi|dứt điểm|tận gốc|hết)",
+    "dứt điểm {gap}(mụn|nám|bệnh|viêm|gàu)",
+    "(khỏi hẳn|khỏi bệnh|hết bệnh)",
+    "hạ (đường huyết|huyết áp|mỡ máu)",
+    "(thay|thay thế) (cho )?thuốc",
+    "(hết|sạch|xoá|xóa|đánh bay) {gap}(mụn|nám|tàn nhang|sẹo) {gap}(vĩnh viễn|hoàn toàn|luôn)",
+    "chữa lành",
+    "(tái tạo|phục hồi|làm lành) {gap}(sụn|khớp|vết thương)",
+    "(giảm đau|diệt vi rút|diệt virus|giải độc gan|bổ gan|thải độc)"
+   ],
+   "not": [
+    "không {gap}(trị|chữa|điều trị)",
+    "không phải {gap}thuốc",
+    "(đang|sau khi|vừa|đi|quá trình|liệu trình|bác sĩ) {gap}(trị|điều trị|chữa)",
+    "không {gap}(có )?tác dụng",
+    "không thay thế",
+    "(gặp|đi khám|hỏi) {gap}bác sĩ"
+   ]
+  },
+  "tuyet_doi": {
+   "title": "Nói tuyệt đối khi chưa có giấy tờ chứng minh",
+   "suggest": "Đổi thành điều chứng minh được: số đã bán, đánh giá của khách, thông số trên bao bì",
+   "severity": 2,
+   "sure": false,
+   "sources": [
+    "luat_qc",
+    "tts_dang_ban",
+    "tts_hieu_lam",
+    "ghtk",
+    "subiz"
+   ],
+   "find": [
+    "số (một|1) {gap}(thị trường|việt nam|thế giới|tiktok|châu á)",
+    "duy nhất {gap}(thị trường|việt nam|thế giới)",
+    "(hiệu quả|an toàn|khỏi|hết|lành tính|chắc chắn|cam kết|đảm bảo) {gap}(một trăm|100) ?(phần trăm|%)",
+    "(một trăm|100) ?(phần trăm|%) {gap}(hiệu quả|an toàn|khỏi|hết|lành tính)",
+    "an toàn tuyệt đối",
+    "tuyệt đối an toàn",
+    "không có đối thủ",
+    "cam kết {gap}(hiệu quả|hết mụn|trắng|khỏi|giảm)",
+    "(hiệu quả|trắng|hết mụn|hết nám) vĩnh viễn",
+    "(tốt|hiệu quả|chất lượng|an toàn|xịn|đỉnh|mạnh|bền|tiên tiến|hiện đại|cao cấp|uy tín|đẹp|ngon|êm|nhanh) nhất {gap}(thị trường|việt nam|thế giới|hiện nay|tiktok|tích tóc|phân khúc|hành tinh|trái đất|vũ trụ|châu á|từ trước tới giờ|từ trước đến nay|trong ngành|lịch sử)",
+    "(sản phẩm|loại|dòng|thương hiệu|hãng|shop|nơi|chỗ) duy nhất",
+    "(hiệu quả|an toàn|chính xác) tuyệt đối",
+    "tuyệt đối {gap}(hiệu quả|an toàn)",
+    "hiệu quả nhất",
+    "(không|chẳng|chả) {gap}(shop|bên|chỗ|nơi|hãng|loại|sản phẩm|ai|đâu) {far}(bằng|sánh bằng|sánh được|so được|địch lại|qua được) {gap}(nhà em|bên em|shop em|em|loại này|em này|sản phẩm này|cái này)",
+    "(vô đối|không đối thủ|đứng đầu (thị trường|thế giới|việt nam)|số dách)",
+    "không bao giờ {gap}(hỏng|hư|phai|bong|tróc|xù|gỉ|sét|mất giá)",
+    "(dùng|xài|mặc|bền) {gap}(cả đời|trọn đời|suốt đời|mãi mãi)",
+    "(cam kết|đảm bảo|bảo đảm|chắc chắn) {gap}(hết|khỏi|sạch|trắng|hiệu quả|không bao giờ)"
+   ],
+   "not": [
+    "(cốt|cotton|cốt tông|chính hãng|len|lụa|da thật|nguyên chất|đậu nành)",
+    "(không|chưa) {gap}(một trăm|100|cam kết|tuyệt đối)",
+    "chưa thực sự",
+    "mã {gap}duy nhất",
+    "(còn|chỉ còn|còn đúng|có) {gap}duy nhất",
+    "(chính hãng|hoàn tiền|đổi trả)",
+    "đẹp trai",
+    "(không|chưa) {gap}(dám|phải|thể) {gap}(cam kết|nói|khẳng định|đảm bảo|tốt nhất|là)"
+   ]
+  },
+  "cap_toc": {
+   "title": "Hứa có kết quả quá nhanh",
+   "suggest": "Nói \"dùng đều đặn\", \"tuỳ da mỗi người\" thay vì hẹn số ngày",
+   "severity": 2,
+   "sure": false,
+   "sources": [
+    "tts_hieu_lam",
+    "tts_dang_ban",
+    "subiz",
+    "ghn"
+   ],
+   "find": [
+    "(hết|sạch|xoá|xóa|xoá tan|xóa tan|mờ|xẹp|trắng|sáng|căng bóng|mịn|khỏi|mọc|dài|săn chắc|gọn|thon|giảm|tan|đánh bay|biến mất|trẻ|thơm|đen|dày|hiệu quả|thấy) {far}(chỉ|ngay|luôn|đúng) {gap}(sau|trong|từ|có|cần) {gap}{so} ?(ngày|tuần|đêm|phút|giờ|tiếng|lần|tháng)",
+    "(hết|sạch|xoá|xóa|xoá tan|xóa tan|mờ|xẹp|trắng|sáng|căng bóng|mịn|khỏi|mọc|dài|săn chắc|gọn|thon|giảm|tan|đánh bay|biến mất|trẻ|thơm|đen|dày|hiệu quả|thấy) {gap}(sau|trong) {gap}{so} ?(ngày|tuần|đêm|phút|giờ|tiếng|lần|tháng)",
+    "(chỉ|ngay|đúng) {gap}(sau|trong|từ|cần) {gap}{so} ?(ngày|tuần|đêm|phút|giờ|tiếng|lần|tháng) {far}(trắng|sáng da|hết mụn|hết nám|mờ thâm|khỏi|xẹp|mịn|căng bóng|thon|khác hẳn|khác biệt)",
+    "(hết|sạch|xoá|xóa|xoá tan|xóa tan|mờ|xẹp|trắng|sáng|căng bóng|mịn|khỏi|mọc|dài|săn chắc|gọn|thon|giảm|tan|đánh bay|biến mất|trẻ|thơm|đen|dày|hiệu quả|thấy) {far}(ngay|luôn) {gap}(lần|lượt) {gap}(đầu|đầu tiên)",
+    "(hết|sạch|xoá|xóa|xoá tan|xóa tan|mờ|xẹp|trắng|sáng|căng bóng|mịn|khỏi|mọc|dài|săn chắc|gọn|thon|giảm|tan|đánh bay|biến mất|trẻ|thơm|đen|dày|hiệu quả|thấy) {far}ngay {gap}(đêm|sáng) {gap}(nay|hôm sau|mai)",
+    "(bôi|thoa|dùng|uống|đắp|xịt|ủ) {far}sau {so} ?(đêm|ngày|tuần|lần) {gap}(là|thôi)",
+    "(trắng|bật) {gap}{so} tông",
+    "(trắng|hiệu quả|hết mụn|thấy rõ|hết) {far}(lập tức|tức thì|tức khắc|cấp tốc|siêu tốc|thần tốc)",
+    "(trẻ|trẻ ra|trẻ hơn) {gap}{so} tuổi"
+   ],
+   "not": [
+    "(bảo hành|đổi trả|giao|ship|giá|nghìn|ngàn|phần trăm|voucher|vao chơ|sale|xeo|đặt hàng|nhận hàng|đơn hàng|giặt|sạc|pin|like|live|lai)",
+    "hết {gap}(hàng|đơn|suất|giờ|mã|voucher|sai|size|rồi)",
+    "(không|chưa|đừng) {gap}(thể|dám|phải|hứa|mong|nghĩ)",
+    "(kiên trì|đều đặn|tuỳ|tùy|từ từ|ít nhất|cơ địa)"
+   ]
+  },
+  "giam_can": {
+   "title": "Nói về giảm cân",
+   "suggest": "Tránh hứa giảm cân; chỉ nói thành phần và cách dùng",
+   "severity": 3,
+   "sure": false,
+   "sources": [
+    "tts_noi_dung",
+    "tts_dang_ban",
+    "subiz"
+   ],
+   "find": [
+    "giảm (cân|béo|mỡ bụng|mỡ thừa)",
+    "(đốt|tan|đánh tan|tiêu) mỡ",
+    "xuống cân",
+    "(giảm|xuống) {gap}{so} (ký|kí|cân|kg)",
+    "uống {gap}(là |mà )?(ốm|gầy|thon)",
+    "(mỡ|mỡ thừa|béo|cân nặng) {gap}(biến mất|bay|tan|giảm|tự)",
+    "giảm {gap}(cân nặng|vòng eo|vòng bụng)",
+    "(không|khỏi|chẳng) {gap}(ăn kiêng|nhịn ăn|tập|tập luyện) {far}(giảm|gầy|ốm|thon|xuống)",
+    "(béo|mập|thừa cân) {far}(giảm|liệu trình|xuống|uống)",
+    "(xuống|tụt|sụt) {gap}{so} (ký|kí|cân|kg)"
+   ],
+   "not": [
+    "(máy|bình|nồi|xe) {gap}(giảm|nhẹ)",
+    "(dầu mỡ|chén|bát|bếp|nồi|chảo|nước rửa)",
+    "giảm {gap}(nghìn|ngàn|phần trăm|giá)",
+    "(che|giấu|tôn|mặc|sai|size|ich eo|vải|áo|quần|váy|đầm|form|phom)",
+    "(không|chưa) {gap}(giảm cân|phải|hứa|có tác dụng)",
+    "(thịt|sữa|cá|món|dầu)"
+   ]
+  },
+  "gia": {
+   "title": "Giá khó chứng minh",
+   "suggest": "Nói giá đang bán và điều kiện giảm, đừng so với nơi khác",
+   "severity": 2,
+   "sure": false,
+   "sources": [
+    "tts_gia",
+    "tts_dang_ban",
+    "luat_qc",
+    "ghn"
+   ],
+   "find": [
+    "(rẻ|thấp|hời|tốt) nhất {gap}(thị trường|việt nam|thế giới|tiktok|tích tóc|sàn|lịch sử|từ trước|hành tinh|miền)",
+    "giá {gap}(rẻ|thấp|tốt|hời) nhất {gap}(thị trường|việt nam|thế giới|tiktok|tích tóc|sàn|lịch sử|từ trước)",
+    "rẻ (vô địch|nhất quả đất|bèo nhèo)",
+    "(rẻ|thấp|tốt) hơn {far}(bên khác|sàn khác|shop khác|chỗ khác|chỗ kia|bên kia|sàn cam|giá sỉ|giá gốc|giá xưởng|ngoài chợ|siêu thị|cửa hàng|mọi nơi|bất cứ|trung quốc)",
+    "(không|chẳng|chả) {gap}đâu {far}(rẻ|giá) {gap}(hơn|bằng|này|như)",
+    "(hệ thống|máy|sàn|tiktok) {gap}lỗi",
+    "lỗi (giá|hệ thống)",
+    "(bấm|nhập|để|gõ|set|sét|cài|lên) (nhầm|sai|lộn) {gap}giá",
+    "(nhầm|sai) giá",
+    "(bán|xả|chịu|chấp nhận|đang) {gap}lỗ( vốn| nặng)?"
+   ],
+   "not": [
+    "không {gap}(lỗi|sai|nhầm)",
+    "(bảo hành|đổi trả|đổi|sản phẩm|hàng|máy) {gap}(bị )?lỗi",
+    "(không|chưa) {gap}(dám|phải) {gap}(nói|rẻ|cam kết)",
+    "(lỗ|cái lỗ) (kim|tròn|khuyên|thoát|xỏ|nhỏ|to|thông)"
+   ]
+  },
+  "qua_tuong_tac": {
+   "title": "Hứa quà để lấy tim, follow, chia sẻ",
+   "suggest": "Chỉ tặng quà bằng công cụ Quà tặng LIVE, và nói rõ số người trúng, cách nhận",
+   "severity": 2,
+   "sure": false,
+   "sources": [
+    "tts_thuong",
+    "tts_gia",
+    "tts_noi_dung"
+   ],
+   "find": [
+    "(thả tim|tim|theo dõi|follow|pho lo|phô lô|chia sẻ|share|tương tác) {far}(nhận|tặng|trúng|bốc thăm|có|được) {gap}(quà|voucher|vao chơ|thưởng|miễn phí|iphone|ai phôn|vàng|son|đồng hồ|máy giặt|tủ lạnh|tivi|ti vi|xe)",
+    "(comment|còm|bình luận) (?!của|nào){gap}(nhận|tặng|trúng|bốc thăm|là|để) {gap}(quà|voucher|vao chơ|thưởng|miễn phí|iphone|ai phôn|vàng|son|đồng hồ|máy giặt|tủ lạnh|tivi|ti vi|xe)",
+    "(tặng|trúng|nhận|bốc thăm) {gap}(quà|voucher|vao chơ|thưởng|miễn phí|iphone|ai phôn|vàng|son|đồng hồ|máy giặt|tủ lạnh|tivi|ti vi|xe) {gap}(cho|khi|nếu|cứ) {far}((thả tim|tim|theo dõi|follow|pho lo|phô lô|chia sẻ|share|tương tác)|(comment|còm|bình luận))",
+    "(đủ|đạt|lên) {gap}{so} ?{gap}(tim|lượt|mắt|theo dõi|follow|chia sẻ) {far}(tặng|quà|trúng|giảm|mở)"
+   ],
+   "not": [
+    "(không cần|không phải|không có|chưa có) {gap}(thả tim|theo dõi|follow|chia sẻ|quà)",
+    "(mua|đơn|chốt|đặt) {gap}(là |thì )?(được |có )?{gap}(tặng|quà)",
+    "quà {gap}(kèm|theo đơn|trong đơn)",
+    "(không|chưa) có (voucher|vao chơ|áp dụng)"
+   ]
+  },
+  "che_ben_khac": {
+   "title": "Chê nơi bán khác",
+   "suggest": "Chỉ nói về món của mình, kèm bằng chứng",
+   "severity": 2,
+   "sure": false,
+   "sources": [
+    "tts_so_sanh",
+    "luat_qc",
+    "tts_hieu_lam"
+   ],
+   "find": [
+    "(shop|bên|hãng|chỗ|sàn|hàng|nhà|thương hiệu|nhãn|tiệm|kênh) (khác|kia|nọ|ngoài|ngoài kia|người ta|bên kia|x|đối thủ) {far}(giả|dỏm|rởm|kém|lừa|lừa đảo|độc hại|chất độc|đểu|nhái|phế|loại hai|loại ba|hàng chợ|như chợ|mất dạy|tân trang|fake|phếch|vớ vẩn|dở|rác|tệ|chém|cắt cổ|hàng cũ|đắt)",
+    "người ta {far}(giả|dỏm|rởm|kém|lừa|lừa đảo|độc hại|chất độc|đểu|nhái|phế|loại hai|loại ba|hàng chợ|như chợ|mất dạy|tân trang|fake|phếch|vớ vẩn|dở|rác|tệ|chém|cắt cổ|hàng cũ|đắt)",
+    "(hơn hẳn|ăn đứt|đè bẹp|bỏ xa|gấp mấy lần) {gap}(thương hiệu|hãng|bên|shop|hàng|mấy)",
+    "đừng {gap}mua {gap}(hãng|bên|shop|hàng|chỗ|của) {far}(kia|khác|đó|giả|x|ngoài)",
+    "(shop|hãng|chỗ|tiệm|kênh) đó {far}(giả|dỏm|rởm|lừa|lừa đảo|mất dạy|đểu|nhái|fake)"
+   ],
+   "not": [
+    "(không|chưa|đừng|chẳng) {gap}(chê|nói xấu|so sánh|giả|dỏm|kém|lừa|dở|tệ|dám)",
+    "(tránh|coi chừng|cẩn thận|phân biệt) {gap}(hàng giả|hàng nhái|lừa đảo)"
+   ]
+  }
+ },
+ "allow": {}
+}

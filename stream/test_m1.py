@@ -75,7 +75,7 @@ def test_schema_and_topics() -> None:
     schema = (ROOT / "stream" / "sql" / "schema.sql").read_text(encoding="utf-8")
     for tbl in ("sessions", "sentences", "products", "cards", "clips", "room_stats", "llm_calls", "model_registry"):
         assert f"CREATE TABLE IF NOT EXISTS {tbl}" in schema, f"Missing table {tbl}"
-    assert len(common.TOPICS) == 10  # 22/12: + live.alerts
+    assert len(common.TOPICS) == 11  # 22/12: + live.alerts, live.words
     assert common.phase_labels_g3() == ["BAN", "GIA_CHOT", "KHAC"]
     print("  [PASS] M1 schema tables, topics, and phase labels")
 

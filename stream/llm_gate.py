@@ -32,7 +32,7 @@ import common  # noqa: E402
 common.ensure_repo_paths()
 import providers  # noqa: E402
 
-PRIORITY = {"segment": 0, "resplit": 0, "card": 1, "clip_judge": 2, "itemize": 3}
+PRIORITY = {"segment": 0, "resplit": 0, "card": 1, "speech": 1, "clip_judge": 2, "itemize": 3}  # speech: v2, 22/12
 
 # Approximate USD per 1M tokens (input, output) for cost tracking when the provider does not return the cost.
 # 8/12: the Kaggle proxy returns the cost of each call (usage.cost, nanodollars) and `reported_cost` uses it. The

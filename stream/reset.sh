@@ -18,7 +18,7 @@ $COMPOSE up -d --no-deps --force-recreate spark
 # the export worker's consumer does not follow a deleted and recreated live.clips topic: restart it too
 $COMPOSE up -d --no-deps --force-recreate export
 # v2 services (profile v2): only those in use, same reason
-for s in timeline comment_intel live_coach frame_check; do
+for s in timeline comment_intel live_coach speech_moderator frame_check; do
   if [ -n "$(docker ps -q -f name=liveclip-${s//_/-})" ]; then $COMPOSE --profile v2 up -d --no-deps --force-recreate $s; fi
 done
 echo "Reset done; wait until the 4 jobs print 'Started' (docker logs liveclip-spark), then replay."

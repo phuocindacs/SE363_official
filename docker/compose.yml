@@ -255,6 +255,41 @@ services:
           cpus: "0.25"
           memory: 256M
 
+  # v2: words a host should not say (dictionary; LIVECLIP_SPEECH_LLM=1 adds an LLM reader)
+  speech_moderator:
+    image: liveclip-app:${LIVECLIP_APP_TAG:-20261128}
+    build:
+      context: ..
+      dockerfile: docker/app.Dockerfile
+    container_name: liveclip-speech-moderator
+    profiles: ["v2"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      POSTGRES_DSN: postgresql://liveclip:liveclip@postgres:5432/liveclip
+      LIVECLIP_DATA: /app/data
+      LIVECLIP_SPEECH_LLM: ${LIVECLIP_SPEECH_LLM:-0}
+      LIVECLIP_SPEECH_PROVIDER: ${LIVECLIP_SPEECH_PROVIDER:-kaggle}
+      LIVECLIP_SPEECH_MODEL: ${LIVECLIP_SPEECH_MODEL:-google/gemini-3-flash-preview}
+      KAGGLE_BENCHMARKS_ENV: /run/secrets/kaggle_benchmarks.env
+      GEMINI_KEY_FILE: /run/secrets/gemini_api_key
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ../data:/app/data
+      - ../:/app/src:ro
+      - ${LIVECLIP_SECRETS_DIR:-../data/.secrets}:/run/secrets:ro
+    command: ["python", "-u", "/app/src/stream/speech_moderator.py"]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
   # v2: still picture and dark room, from the HLS copy
   frame_check:
     image: liveclip-app:${LIVECLIP_APP_TAG:-20261128}
@@ -329,6 +364,8 @@ services:
       HF_HOME: /app/data/.cache/huggingface
       # 21/12: punctuation before cutting live sentences; needs an app image built with PUNCT=1 (see .env.example)
       LIVECLIP_PUNCT: ${LIVECLIP_PUNCT:-0}
+      # v2: ASR also sends each speech segment to `live.words` at once (used by speech_moderator)
+      LIVECLIP_WORDS: ${LIVECLIP_WORDS:-0}
       PYTHONPATH: /app/src
       # folder names of live rooms use local time (Vietnam, UTC+7); POSIX form, no zoneinfo files needed
       TZ: ICT-7

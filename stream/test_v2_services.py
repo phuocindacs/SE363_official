@@ -1,4 +1,4 @@
-"""Offline tests for the v2 services: comment intents, unanswered questions, live coach, frame check (22/12).
+"""Offline tests for the v2 services: comment intents, unanswered questions, live coach, frame check, speech (22/12).
 No Kafka, no Postgres. The frame test also decodes a small video when ffmpeg is there.
 
 Run:
@@ -20,6 +20,7 @@ import common  # noqa: E402
 import frame_check as fc  # noqa: E402
 import intent  # noqa: E402
 import live_coach as lc  # noqa: E402
+import speech_moderator as sm  # noqa: E402
 import v2_loop  # noqa: E402
 
 W = 1000.0  # wall clock of t = 0
@@ -243,6 +244,141 @@ def test_coach_limit() -> None:
     print("  [PASS] coach: at most 4 reminders in 10 minutes")
 
 
+def test_banned_words() -> None:
+    w = sm.Words()
+    for name, g in w.groups.items():
+        assert g["title"] and g["suggest"] and g["severity"] in (1, 2, 3) and g["sources"], name
+        assert all(x in w.sources and w.sources[x]["url"].startswith("https://") for x in g["sources"]), name
+    cases = {
+        "dieu_huong": ["chị kết bạn da lô với em nha", "qua dép lào em gửi mẫu", "bên sốp pi em cũng có", "ở sàn cam bán đắt hơn"],
+        "so_dien_thoai": ["gọi em không chín tám bảy sáu năm bốn ba hai một nha", "số em là 0912345678"],
+        "nhu_thuoc": ["kem này trị mụn dứt điểm nha", "Uống vô là khỏi hẳn viêm luôn"],
+        "tuyet_doi": ["hiệu quả một trăm phần trăm luôn", "máy này tốt nhất phân khúc", "không có đối thủ luôn"],
+        "cap_toc": ["trắng bật ba tông", "hết mụn chỉ sau bảy ngày"],
+        "giam_can": ["uống cái này giảm năm ký", "tan mỡ bụng nhanh lắm"],
+        "gia": ["giá rẻ nhất thị trường luôn"],
+        "qua_tuong_tac": ["thả tim để nhận quà nha"],
+        "che_ben_khac": ["hàng ngoài kia toàn hàng giả thôi, bên khác bán hàng nhái"],
+        None: ["em không dám nói trị mụn dứt điểm đâu", "son này không có trị thâm môi nha", "một trăm phần trăm cốt tông",
+               "không một không hai không ba không bốn đều có", "khỏi mua dây nha", "mã số một nha", "giảm năm mươi phần trăm trong ba ngày",
+               "bảo hành hai năm đổi trả bảy ngày", "a lô a lô", "bị đổ nước nên hơi lo lắng", "giá trị cao", "đẹp trai nhất thế giới"],
+    }
+    wrong = [(x, want, w.search(x)) for want, xs in cases.items() for x in xs
+             if (want is None and w.search(x)) or (want and want not in dict(w.search(x)))]
+    assert not wrong, wrong
+    far = "không trị được gì đâu " + "rồi mình nói qua cái áo này trước cho mọi người nghe nha " + "còn chai này trị mụn"
+    assert "nhu_thuoc" in dict(w.search(far)), "a 'not' far away does not cancel"
+    assert w.search("thâm nha", before="kem này trị") and not w.search("nha chị", before="kem này trị mụn"), "cut sentences"
+    w.allow = {"tiemthuoc": ["trị mụn"]}
+    assert not w.search("kem trị mụn", stream_id="tt_tiemthuoc_1") and w.search("kem trị mụn", stream_id="tt_x_1")
+    print(f"  [PASS] {len(w.groups)} groups of phrases, each with a source; negation, cut sentences, allow list")
+
+
+def test_speech() -> None:
+    E = common.TOPIC_WORDS
+    f = Feed(sm.Room)
+    f(S, 20.0, 12.0, start=15.0, end=20.0, text="kem này trị mụn nha", utt_id="s1", ts_wall=W + 20)
+    a, = f.room.due(W + 32)
+    assert (a["kind"], a["state"], a["t"], a["ts_wall"]) == ("tu_cam", "nghi_ngo", 15.0, W + 20)
+    assert a["evidence"]["utt_id"] == "s1" and a["evidence"]["match"] == "trị mụn" and a["suggest"] and a["evidence"]["rule"]
+    f(S, 60.0, 12.0, start=55.0, end=60.0, text="trị mụn luôn", utt_id="s2")
+    f(S, 60.0, 12.0, start=55.0, end=60.0, text="trị mụn luôn", utt_id="s2")
+    assert f.room.due(W + 72) == [], "same group within 5 minutes"
+    f(S, 400.0, 12.0, start=395.0, end=400.0, text="trị nám nữa, add da lô em", utt_id="s3")
+    assert sorted((x["evidence"]["group"], x["state"]) for x in f.room.due(W + 412)) == [
+        ("dieu_huong", "xac_nhan"), ("nhu_thuoc", "nghi_ngo")]
+
+    f = Feed(sm.Room)                                                   # raised from the segment, before the sentence
+    f(E, 10.0, 0.5, start=8.0, end=10.0, text="trị mụn dứt điểm")
+    a, = f.room.due(W + 11)
+    assert a["state"] == "nghi_ngo" and a["evidence"]["utt_id"] is None and abs(a["ts_wall"] - (W + 10)) < 1
+    f(S, 14.0, 10.0, start=5.0, end=14.0, text="em không dám nói là trị mụn dứt điểm đâu", utt_id="s1")
+    b, = f.room.due(W + 24)
+    assert (b["alert_id"], b["state"]) == (a["alert_id"], "huy"), "the full sentence says the opposite"
+    f(E, 40.0, 0.5, start=38.0, end=40.0, text="kem trị mụn nha")
+    a, = f.room.due(W + 41)
+    f(S, 39.0, 13.0, start=30.0, end=39.0, text="tới chai này nè kem", utt_id="s2")
+    assert f.room.due(W + 52) == [], "the words may be in the next sentence"
+    f(S, 42.0, 13.0, start=39.0, end=42.0, text="trị mụn nha mọi người", utt_id="s3")
+    b, = f.room.due(W + 55)
+    assert (b["alert_id"], b["state"], b["evidence"]["utt_id"]) == (a["alert_id"], "nghi_ngo", "s3") and not f.room.early
+
+    f = Feed(sm.Room)                                                   # a service that restarts says nothing about old speech
+    f(S, 20.0, 12.0, start=15.0, end=20.0, text="kem này trị mụn nha", utt_id="s1")
+    f(V, 900.0, viewers=10)
+    assert f.room.due(W + 900) == []
+    print("  [PASS] speech alerts: once per 5 minutes, early from a segment, kept or cancelled by the full sentence")
+
+
+def test_speech_llm() -> None:
+    import json
+    import time as clock
+
+    class Gate:
+        """Answers what the test puts in `reply`; an Exception is raised."""
+        reply, asked = "{}", []
+
+        def call(self, args, key, body, *, job, stream_id):
+            self.asked.append((job, stream_id, body["messages"][1]["content"]))
+            if isinstance(self.reply, Exception):
+                raise self.reply
+            return {"choices": [{"message": {"content": self.reply}}]}
+
+    gate = Gate()
+    svc = sm.Service(reader=sm.Reader("kaggle", "m", gate=gate))
+    sent: list[dict] = []
+    svc.out.flush = lambda conn: (sent.extend(svc.out.pending), svc.out.pending.clear())[0] or 0  # no Postgres here
+    say = lambda t, text, topic=common.TOPIC_WORDS, **k: svc.rooms.add(  # noqa: E731
+        topic, {"stream_id": "r", "t": t, "start": t - 4, "end": t, "text": text, **k}, W + t)
+
+    def tick(t: float) -> str:
+        said = svc.flush(None, W + t)
+        for _ in range(200):
+            if all(j.done() for *_, j in svc.reader.jobs):
+                break
+            clock.sleep(0.01)
+        return said + svc.flush(None, W + t)
+
+    svc.rooms.add(common.TOPIC_SESSIONS, {"stream_id": "r", "t": 0.0, "event": "start", "speed": 1.0}, W)
+    say(10.0, "em lên áo này cho mọi người coi nha")
+    tick(11.0)
+    assert not gate.asked, "waits until there are 15 s of speech"
+    say(20.0, "ai comment số chín năm lần em cho cái ví")
+    gate.reply = "```json\n" + json.dumps({"loi": [
+        {"cau": 2, "nhom": "qua_tuong_tac", "trich": "comment số chín năm lần em cho cái ví"},
+        {"cau": 1, "nhom": "nhu_thuoc", "trich": "câu này host không hề nói"}, {"cau": 9, "nhom": "gia", "trich": "áo"},
+        {"cau": 1, "nhom": "khong_co", "trich": "áo này"}, {"cau": "x"}]}, ensure_ascii=False) + "\n```"
+    said = tick(21.0)
+    assert gate.asked == [("speech", "r", "1. em lên áo này cho mọi người coi nha\n2. ai comment số chín năm lần em cho cái ví")]
+    a, = sent
+    assert (a["evidence"]["group"], a["state"], a["evidence"]["by"]) == ("qua_tuong_tac", "nghi_ngo", "llm")
+    assert "4 LLM findings dropped" in said, said
+    sent.clear()
+    say(22.0, "áo này em lên áo này cho mọi người coi nha ai comment số chín năm lần em cho cái ví", S, utt_id="s1")
+    tick(23.0)
+    assert [(x["alert_id"], x["evidence"]["utt_id"], x["state"]) for x in sent] == [(a["alert_id"], "s1", "nghi_ngo")], (
+        "the full sentence gives its number; the dictionary does not cancel what the LLM found")
+    sent.clear()
+
+    gate.reply = json.dumps({"loi": [{"cau": 1, "nhom": "nhu_thuoc", "trich": "trị mụn"}]})
+    say(60.0, "kem này trị mụn nha")
+    svc.flush(None, W + 60)
+    assert [x["state"] for x in sent] == ["nghi_ngo"], "the dictionary does not wait for the LLM"
+    tick(72.0)
+    assert (sent[-1]["state"], sent[-1]["evidence"]["by"], sent[-1]["alert_id"]) == ("xac_nhan", "ca_hai", sent[0]["alert_id"])
+    sent.clear()
+
+    gate.reply, n = RuntimeError("proxy down"), len(gate.asked)
+    say(400.0, "trị nám nha")
+    said = tick(416.0)
+    assert "LLM failed" in said and [x["evidence"]["by"] for x in sent] == ["tu_dien"], (said, sent)
+    say(700.0, "chào cả nhà")
+    svc.rooms.add(V, {"stream_id": "r", "t": 900.0, "viewers": 5}, W + 900)
+    tick(900.0)
+    assert len(gate.asked) == n + 1 and not svc.rooms["r"].unread, "old speech is not sent"
+    print("  [PASS] LLM reader: made-up quotes dropped, both readers = confirmed, a dead LLM changes nothing")
+
+
 def test_frames() -> None:
     rng = np.random.default_rng(0)
 
@@ -300,6 +436,7 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print("Testing v2 services...")
     for fn in (test_clock, test_intent, test_questions, test_restart, test_write, test_coach_silence, test_coach_price,
-               test_coach_viewers, test_coach_limit, test_frames, test_hls):
+               test_coach_viewers, test_coach_limit, test_banned_words, test_speech, test_speech_llm, test_frames,
+               test_hls):
         fn()
     print("ALL V2 SERVICE TESTS PASSED")

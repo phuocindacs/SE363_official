@@ -43,6 +43,7 @@ TOPIC_PHASE = "live.phase"
 TOPIC_PRODUCTS = "live.products"
 TOPIC_CLIPS = "live.clips"
 TOPIC_ALERTS = "live.alerts"  # v2 (22/12)
+TOPIC_WORDS = "live.words"    # v2 (22/12): each speech segment as soon as ASR read it, before sentences are cut
 
 TOPICS = [
     TOPIC_SESSIONS,
@@ -55,6 +56,7 @@ TOPICS = [
     TOPIC_PRODUCTS,
     TOPIC_CLIPS,
     TOPIC_ALERTS,
+    TOPIC_WORDS,
 ]
 
 TOPIC_PARTITIONS = 6

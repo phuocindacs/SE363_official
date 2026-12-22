@@ -123,6 +123,11 @@ def punct_enabled() -> bool:
     return os.environ.get("LIVECLIP_PUNCT", "").strip().lower() in ("1", "true", "on")
 
 
+def words_enabled() -> bool:
+    """v2: also send every speech segment to `live.words` at once (a sentence waits for 10 s of later speech)."""
+    return os.environ.get("LIVECLIP_WORDS", "").strip().lower() in ("1", "true", "on")
+
+
 def load_punctuator(threads: int = 2) -> Callable[[list[str]], list[str]]:
     """vibert-capu on CPU: words -> the mark after each word. Loads in the background so a live room does not lose its
     first seconds; the first call waits for it. A load error is raised by that call (SentenceBuffer then falls back)."""
@@ -349,6 +354,22 @@ def run_worker(args, send_fn: Callable[[str, str, dict], None] | None = None, re
     # stream ended, and a PIPE nobody reads would block ffmpeg once a flaky stream fills it with errors
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=None)
     chunk_bytes = FRAME_SAMPLES * 2 * 16  # ~0.512s per read
+    early, n_early = words_enabled(), 0
+
+    def hear(segments) -> None:
+        nonlocal n_early
+        for s0, s1, seg_audio in segments:
+            text = transcribe_segment(rec, seg_audio)
+            if text:
+                a, b = s0 + clock_offset, s1 + clock_offset
+                if early and send_fn:
+                    n_early += 1
+                    send_fn(common.TOPIC_WORDS, args.stream_id, common.make_envelope(args.stream_id, b, n_early, {
+                        "start": round(a, 2), "end": round(b, 2), "text": text, "asr": "gipformer",
+                        "ts_wall": speech_wall(b, args.t0, open_wall, start, readrate)}))
+                buf.add_vad_text(a, b, text)
+            publish(buf.commit(flush_all=False))
+
     try:
         assert proc.stdout is not None
         while True:
@@ -356,15 +377,8 @@ def run_worker(args, send_fn: Callable[[str, str, dict], None] | None = None, re
             if not raw:
                 break
             pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-            for s0, s1, seg_audio in vad.feed(pcm):
-                text = transcribe_segment(rec, seg_audio)
-                if text:
-                    buf.add_vad_text(s0 + clock_offset, s1 + clock_offset, text)
-                publish(buf.commit(flush_all=False))
-        for s0, s1, seg_audio in vad.flush():
-            text = transcribe_segment(rec, seg_audio)
-            if text:
-                buf.add_vad_text(s0 + clock_offset, s1 + clock_offset, text)
+            hear(vad.feed(pcm))
+        hear(vad.flush())
         publish(buf.commit(flush_all=True))
     finally:
         if sys.exc_info()[0] is not None and proc.poll() is None:

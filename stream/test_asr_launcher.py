@@ -14,6 +14,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import tempfile
@@ -167,6 +168,17 @@ def test_worker_continues_numbering(tmp: Path) -> None:
     assert [u for u, _ in second] == ["s0005", "s0006", "s0007", "s0008"], second
     assert [s for _, s in second] == [5, 6, 7, 8], second
     assert asr_worker.load_seq(seq) == (8, 8)
+    # 22/12: LIVECLIP_WORDS=1 also sends each segment at once; the sentences stay the same
+    os.environ["LIVECLIP_WORDS"], sent = "1", []
+    try:
+        a.seq_file = str(tmp / "logs" / "asr_words.seq.json")
+        asr_worker.run_worker(a, send_fn=lambda topic, key, msg: sent.append((topic, msg)), rec=FakeRec())
+    finally:
+        del os.environ["LIVECLIP_WORDS"]
+    words, sents = ([m for t, m in sent if t == x] for x in ("live.words", "live.sentences"))
+    assert [(m["utt_id"], m["seq"]) for m in sents] == first and sent[0][0] == "live.words", sent
+    assert [m["seq"] for m in words] == [1, 2, 3, 4] and "utt_id" not in words[0] and abs(words[0]["t"] - words[0]["end"]) < 0.01
+    assert " ".join(m["text"] for m in words) == " ".join(m["text"] for m in sents)
     seq.write_text("not json", encoding="utf-8")
     assert asr_worker.load_seq(seq) == (0, 0)
     print(f"  [PASS] asr_worker --seq-file: run 1 {first[0][0]}..{first[-1][0]}, restart {second[0][0]}..{second[-1][0]}")

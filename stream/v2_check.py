@@ -7,6 +7,7 @@ found much more often than the second.
     python stream/v2_check.py answers         # share of questions "answered", real moment and shifted moment
     python stream/v2_check.py questions       # `cau_hoi` alerts per hour, with examples
     python stream/v2_check.py coach           # reminders per hour, by rule
+    python stream/v2_check.py words           # `tu_cam` alerts per hour, every sentence listed, to read by eye
 
 Only part of most rooms has a transcript, so both the alerts and the hours are counted inside those parts only.
 
@@ -25,6 +26,7 @@ sys.path.insert(0, str(ROOT / "stream"))
 import comment_intel  # noqa: E402
 import common  # noqa: E402
 import live_coach  # noqa: E402
+import speech_moderator  # noqa: E402
 
 TEST_SHOPS = ("prettyskin", "bibomart", "yody", "locknlock", "ugreen")
 FILES = (("comments.jsonl", common.TOPIC_COMMENTS), ("viewers.jsonl", common.TOPIC_VIEWERS),
@@ -152,10 +154,24 @@ def coach(dirs: list[Path]) -> None:
             print(f"      {name[3:24]} {a['t']:6.0f}-{a['t_end'] or 0:.0f}s | {a['title']}")
 
 
+def words(dirs: list[Path]) -> None:
+    hours, by = 0.0, collections.defaultdict(list)
+    for d in dirs:
+        h, raised = play(d, speech_moderator.Room, speech_moderator.TOPICS)
+        hours += h
+        for a in raised:
+            by[a["evidence"]["group"]].append((d.name, a))
+    print(f"{len(dirs)} rooms, {hours:.1f} h of transcript, {sum(map(len, by.values())) / hours:.1f} alerts per hour")
+    for group, rows in sorted(by.items(), key=lambda x: -len(x[1])):
+        print(f"  {group}: {len(rows)}, {len(rows) / hours:.1f} per hour")
+        for name, a in rows:
+            print(f"      {name[3:20]} {a['t']:6.0f}s | {a['evidence']['match']} | {a['evidence']['text'][:150]}")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["answers", "questions", "coach"])
+    ap.add_argument("what", choices=["answers", "questions", "coach", "words"])
     ap.add_argument("--test-shops", action="store_true", help="only the shops of the phase test set")
     args = ap.parse_args()
     globals()[args.what](rooms(args.test_shops))
