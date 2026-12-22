@@ -199,7 +199,8 @@ class KafkaEmitter:
             return
         seq = self._seq.get(stream_id, 0) + 1
         self._seq[stream_id] = seq
-        msg = {**payload, "stream_id": stream_id, "t": round(float(t), 3), "seq": seq}
+        # ts_wall: rows already carry it; room start/end events get the send time
+        msg = {"ts_wall": round(time.time(), 3), **payload, "stream_id": stream_id, "t": round(float(t), 3), "seq": seq}
         try:
             self._producer.send(topic, key=stream_id, value=msg)
         except Exception as ex:  # noqa: BLE001

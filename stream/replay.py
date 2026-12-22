@@ -136,7 +136,10 @@ def load_session_events(sid: str, raw_dir: Path | None = None, text_mode: str = 
 
 async def replay_one(stream_id: str, events: list[tuple[float, str, dict]], speed: float,
                      send_fn: Callable[[str, str, dict], None]) -> dict:
-    """Emit events for one stream at `speed` (0 = no sleep). Returns summary counts."""
+    """Emit events for one stream at `speed` (0 = no sleep). Returns summary counts.
+
+    `ts_wall` of every message is set to its send time: the recorded files carry the wall clock of the recording day,
+    which would turn end-to-end latency into weeks. With speed 0 there is no pace to measure, so it is None."""
     counts = collections.Counter()
     t_prev = events[0][0] if events else 0.0
     t0_wall = time.time()
@@ -144,7 +147,7 @@ async def replay_one(stream_id: str, events: list[tuple[float, str, dict]], spee
         if speed > 0 and t_ev > t_prev:
             await asyncio.sleep((t_ev - t_prev) / speed)
         t_prev = t_ev
-        send_fn(topic, stream_id, msg)
+        send_fn(topic, stream_id, {**msg, "ts_wall": round(time.time(), 3) if speed > 0 else None})
         counts[topic] += 1
     elapsed = round(time.time() - t0_wall, 2)
     return {"stream_id": stream_id, "total": sum(counts.values()), "counts": dict(counts), "seconds": elapsed}

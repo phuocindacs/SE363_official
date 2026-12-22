@@ -90,6 +90,7 @@ class PhaseStreamState:
             "asr": msg.get("asr") or "phowhisper",
             "t": float(msg.get("t", msg["end"])),
             "ingested_at": now,
+            "ts_wall": msg.get("ts_wall"),
         }
         self.buffer.append(entry)
         self.buffer.sort(key=lambda x: x["start"])
@@ -146,6 +147,7 @@ class PhaseStreamState:
                     "label": lbl,
                     "model": self.model_version,
                     "lag_s": lag_s,
+                    "ts_wall": cur.get("ts_wall"),  # .get: sentences buffered in an older checkpoint lack it
                 }))
             offset += chunk_n
 
@@ -358,7 +360,7 @@ def run_spark(args) -> None:
                     prod.send(common.TOPIC_PHASE, key=m["stream_id"], value={
                         "stream_id": m["stream_id"], "t": m["t"], "seq": m["seq"],
                         "utt_id": m["utt_id"], "probs": m["probs"], "label": m["label"],
-                        "model": m["model"], "lag_s": m["lag_s"],
+                        "model": m["model"], "lag_s": m["lag_s"], "ts_wall": m.get("ts_wall"),
                     })
                 prod.flush()
             finally:

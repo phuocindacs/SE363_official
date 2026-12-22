@@ -274,6 +274,16 @@ def transcribe_segment(rec, audio_f32: np.ndarray) -> str:
     return " ".join((st.result.text or "").lower().split())
 
 
+def speech_wall(end: float, t0: float, open_wall: float, start: float, readrate: float) -> float | None:
+    """Wall clock (epoch s) when the host finished a sentence ending at `end`: a live room counts from the recorder's
+    t0, a file read at `readrate` from the moment ffmpeg opened it. None when a file is read as fast as possible."""
+    if t0:
+        return round(t0 + end, 3)
+    if readrate > 0:
+        return round(open_wall + (end - start) / readrate, 3)
+    return None
+
+
 def run_worker(args, send_fn: Callable[[str, str, dict], None] | None = None, rec=None) -> list[dict[str, Any]]:
     """Stream audio from ffmpeg -> VAD -> Gipformer -> SentenceBuffer -> Kafka. `rec`: an already loaded recognizer
     (file_room.py loads it before starting its clock, so the first download does not put ASR behind the comments)."""
@@ -300,6 +310,7 @@ def run_worker(args, send_fn: Callable[[str, str, dict], None] | None = None, re
         if msgs and seq_file:
             save_seq(seq_file, buf.utt_seq, buf.msg_seq)
         for msg in msgs:
+            msg["ts_wall"] = speech_wall(msg["end"], args.t0, open_wall, start, readrate)
             emitted_all.append(msg)
             if send_fn:
                 send_fn(common.TOPIC_SENTENCES, args.stream_id, msg)

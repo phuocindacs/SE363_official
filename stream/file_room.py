@@ -55,7 +55,7 @@ def main() -> None:
     def emit(topic: str, payload: dict, t: float) -> None:
         with lock:
             seq["n"] += 1
-            send(topic, sid, common.make_envelope(sid, t, seq["n"], payload))
+            send(topic, sid, common.make_envelope(sid, t, seq["n"], {"ts_wall": round(time.time(), 3), **payload}))
 
     # Load the ASR model before the room starts (first run downloads it), so comments and speech start together.
     common.ensure_repo_paths()
