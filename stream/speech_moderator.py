@@ -196,7 +196,8 @@ class Room(v2_loop.RoomClock):
             g = self.words.groups[f["group"]]
             out.append(alerts.make_alert(
                 self.stream_id, "tu_cam", f["group"], f["start"], f"{g['title']}: “{f['hit']}”", SOURCE,
-                t_end=f["end"], state="huy" if f["cancel"] else "xac_nhan" if g["sure"] or f["by"] == "ca_hai" else "nghi_ngo",
+                t_end=f["end"], state="huy" if f["cancel"] else
+                "xac_nhan" if f["by"] == "ca_hai" or (g["sure"] and f["by"] == "tu_dien") else "nghi_ngo",
                 severity=g["severity"], suggest=g["suggest"],
                 evidence={"utt_id": f["utt_id"], "text": f["text"], "match": f["hit"], "group": f["group"], "by": f["by"],
                           "rule": self.words.sources[g["sources"][0]]["name"]},

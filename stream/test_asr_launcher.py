@@ -161,7 +161,7 @@ def test_worker_continues_numbering(tmp: Path) -> None:
         a = argparse.Namespace(stream_id="room", url=str(wav), t0=0.0, bootstrap="x:1", dry_run=False,
                                audio_filter="", readrate=0.0, start=0.0, end=None, seq_file=str(seq))
         asr_worker.run_worker(a, send_fn=lambda topic, key, msg: sent.append(msg), rec=FakeRec())
-        ids.append([(m["utt_id"], m["seq"]) for m in sent])
+        ids.append([(m["utt_id"], m["seq"]) for m in sent if "utt_id" in m])  # LIVECLIP_WORDS=1 adds early segments
     first, second = ids
     assert len(first) == 4 and len(second) == 4, ids
     assert [u for u, _ in first] == ["s0001", "s0002", "s0003", "s0004"], first

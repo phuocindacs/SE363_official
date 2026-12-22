@@ -371,6 +371,13 @@ def test_speech_llm() -> None:
     assert (sent[-1]["state"], sent[-1]["evidence"]["by"], sent[-1]["alert_id"]) == ("xac_nhan", "ca_hai", sent[0]["alert_id"])
     sent.clear()
 
+    # seen on a real room (22/12): "go outside and fetch one" is not "buy outside TikTok", and only the LLM thought so
+    gate.reply = json.dumps({"loi": [{"cau": 1, "nhom": "dieu_huong", "trich": "đi ra ngoài lấy cho anh"}]})
+    say(200.0, "trứng đi ra ngoài lấy cho anh một con hàng")
+    tick(216.0)
+    assert [x["state"] for x in sent] == ["nghi_ngo"], "the LLM alone never confirms, even in a clear group"
+    sent.clear()
+
     gate.reply, n = RuntimeError("proxy down"), len(gate.asked)
     say(400.0, "trị nám nha")
     said = tick(416.0)
