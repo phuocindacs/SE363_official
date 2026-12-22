@@ -42,6 +42,7 @@ TOPIC_ENGAGEMENT = "live.engagement"
 TOPIC_PHASE = "live.phase"
 TOPIC_PRODUCTS = "live.products"
 TOPIC_CLIPS = "live.clips"
+TOPIC_ALERTS = "live.alerts"  # v2 (22/12)
 
 TOPICS = [
     TOPIC_SESSIONS,
@@ -53,6 +54,7 @@ TOPICS = [
     TOPIC_PHASE,
     TOPIC_PRODUCTS,
     TOPIC_CLIPS,
+    TOPIC_ALERTS,
 ]
 
 TOPIC_PARTITIONS = 6
@@ -213,6 +215,8 @@ SCHEMA_UPDATES = [
     "ALTER TABLE cards ADD COLUMN IF NOT EXISTS prices JSONB NOT NULL DEFAULT '[]'::jsonb",
     # 18/12: items the host sold in the product's segment (llm/khai_mon.py, LIVECLIP_ITEMIZE=1)
     "ALTER TABLE cards ADD COLUMN IF NOT EXISTS items JSONB NOT NULL DEFAULT '[]'::jsonb",
+    # 22/12: v2 tables (timeline_10s, comment_labels, alerts, alert_feedback)
+    (ROOT / "stream" / "sql" / "v2.sql").read_text(encoding="utf-8"),
 ]
 _SCHEMA_DONE: set[str] = set()
 

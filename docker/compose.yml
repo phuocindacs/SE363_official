@@ -171,6 +171,34 @@ services:
       - ${LIVECLIP_SECRETS_DIR:-../data/.secrets}:/run/secrets:ro
     command: ["sleep", "infinity"]
 
+  # v2 (22/12): writes timeline_10s. Off by default: docker compose -f docker/compose.yml --profile v2 up -d timeline
+  timeline:
+    image: liveclip-app:${LIVECLIP_APP_TAG:-20261128}
+    build:
+      context: ..
+      dockerfile: docker/app.Dockerfile
+    container_name: liveclip-timeline
+    profiles: ["v2"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      POSTGRES_DSN: postgresql://liveclip:liveclip@postgres:5432/liveclip
+      LIVECLIP_DATA: /app/data
+    volumes:
+      - ../data:/app/data
+      - ../:/app/src:ro
+    command: ["python", "-u", "/app/src/stream/timeline.py"]
+    restart: unless-stopped
+    cpus: 0.25
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
   dashboard:
     image: liveclip-app:${LIVECLIP_APP_TAG:-20261128}
     build:

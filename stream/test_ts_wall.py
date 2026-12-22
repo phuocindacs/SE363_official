@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "stream" / "jobs"))
 import common  # noqa: E402
 import asr_worker  # noqa: E402
 import j1_phase  # noqa: E402
+import latency  # noqa: E402
 import replay  # noqa: E402
 
 OLD = 1_790_000_000.0  # wall clock of the recording day
@@ -80,9 +81,16 @@ def test_collector_emitter() -> None:
     print("  [PASS] collector keeps the row's ts_wall and stamps room events")
 
 
+def test_latency_summary() -> None:
+    assert latency.summarize([]) == {"n": 0, "p50": None, "p95": None, "max": None}
+    assert latency.summarize([float(x) for x in range(100, 0, -1)]) == {"n": 100, "p50": 50.5, "p95": 96.0, "max": 100.0}
+    print("  [PASS] latency summary")
+
+
 if __name__ == "__main__":
     test_replay_overwrites_recorded_clock()
     test_speech_wall()
     test_phase_keeps_ts_wall()
     test_collector_emitter()
+    test_latency_summary()
     print("ALL TS_WALL TESTS PASSED")

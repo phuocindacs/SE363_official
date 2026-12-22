@@ -12,8 +12,10 @@ Endpoints:
     GET  /                                 web page
     GET  /api/rooms                        sessions, newest first
     GET  /api/rooms/{sid}/snapshot         everything the page needs for one room
-    GET  /api/rooms/{sid}/stream           SSE: `sentences`, `products`, `comments`, `stats`, `health` events
+    GET  /api/rooms/{sid}/stream           SSE: `sentences`, `products`, `comments`, `stats`, `health` events, and
+                                           v2 `timeline`, `alerts`, `labels` (arrays, upsert by t0 / alert_id / seq)
     POST /api/clips/choice                 shop keeps / drops a clip  {stream_id, clip_id, version, choice}
+    POST /api/alerts/feedback              {stream_id, alert_id, verdict: dung | bao_nham | "" to clear}
     GET  /media/clips/<sid>/<file>         exported mp4 / jpg (HTTP range, seekable)
     GET  /media/hls/<sid>/index.m3u8       live room video (HLS)
     GET  /media/raw/<sid>/video.mp4        cached session video (replays)
@@ -154,12 +156,15 @@ def products(sid: str) -> list[dict]:
 
 
 def comments_since(sid: str, seq: int, limit: int = 60) -> list[dict]:
-    rows = q("""SELECT seq, t, payload FROM raw_events WHERE stream_id = %s AND kind = 'comment' AND seq > %s
-                ORDER BY seq DESC LIMIT %s""", (sid, seq, limit))[::-1]
+    rows = q("""SELECT r.seq, r.t, r.payload, l.label FROM raw_events r
+                LEFT JOIN comment_labels l ON l.stream_id = r.stream_id AND l.seq = r.seq
+                WHERE r.stream_id = %s AND r.kind = 'comment' AND r.seq > %s
+                ORDER BY r.seq DESC LIMIT %s""", (sid, seq, limit))[::-1]
     out = []
     for r in rows:
         d = r["payload"] if isinstance(r["payload"], dict) else json.loads(r["payload"])
-        out.append({"seq": r["seq"], "t": r["t"], "text": d.get("text") or "", "user": (d.get("user_hash") or "")[:6]})
+        out.append({"seq": r["seq"], "t": r["t"], "text": d.get("text") or "", "user": (d.get("user_hash") or "")[:6],
+                    "label": r["label"]})
     return out
 
 
@@ -195,6 +200,46 @@ def health(sid: str) -> dict:
             "server_time": time.time()}
 
 
+# ---------- v2 (22/12): rows changed after `since`; the page upserts them by key ----------
+
+def timeline_since(sid: str, since: float) -> list[dict]:
+    return q("""SELECT t0, viewers_avg, viewers_first, viewers_last, viewers_max, viewers_n, comments, commenters,
+                       c_hoi_gia, c_hoi_tt, c_chot, c_che, c_chao, c_spam, likes, gifts, n_ban, n_gia_chot, n_khac,
+                       pinned_id, product, updated_at
+                FROM timeline_10s WHERE stream_id = %s AND updated_at > to_timestamp(%s) ORDER BY t0""", (sid, since))
+
+
+def alerts_since(sid: str, since: float) -> list[dict]:
+    """A verdict changes no alert row, so its own time counts too. A cleared verdict is only seen by the page that
+    cleared it, and by others on their next snapshot."""
+    return q("""SELECT a.alert_id, a.kind, a.state, a.severity, a.t, a.t_end, a.title, a.suggest, a.evidence, a.source,
+                       a.ts_wall, a.emitted_at, GREATEST(a.updated_at, f.updated_at) AS updated_at, f.verdict
+                FROM alerts a LEFT JOIN alert_feedback f ON f.stream_id = a.stream_id AND f.alert_id = a.alert_id
+                WHERE a.stream_id = %s AND GREATEST(a.updated_at, f.updated_at) > to_timestamp(%s)
+                ORDER BY a.t""", (sid, since))
+
+
+def labels_since(sid: str, since: float) -> list[dict]:
+    return q("""SELECT seq, label, score, updated_at FROM comment_labels
+                WHERE stream_id = %s AND updated_at > to_timestamp(%s) ORDER BY seq""", (sid, since))
+
+
+V2_EVENTS = {"timeline": timeline_since, "alerts": alerts_since, "labels": labels_since}
+
+
+def v2_changes(sid: str, cursors: dict[str, float]) -> list[tuple[str, list[dict]]]:
+    """(event, rows) for what changed since `cursors`, which move forward. The caller keeps one dict per page."""
+    out = []
+    for name, fn in V2_EVENTS.items():
+        rows = fn(sid, cursors[name])
+        if rows:
+            cursors[name] = max(x["updated_at"].timestamp() for x in rows)
+            if name == "labels":
+                rows = [{k: v for k, v in x.items() if k != "updated_at"} for x in rows]
+            out.append((name, rows))
+    return out
+
+
 def session(sid: str) -> dict:
     rows = q("SELECT * FROM sessions WHERE stream_id = %s", (sid,))
     if not rows:
@@ -221,7 +266,7 @@ async def api_snapshot(sid: str) -> dict:
         sess = session(sid)
         return {"session": sess, "video": video_info(sid, sess), "sentences": sentences_since(sid, 0),
                 "products": products(sid), "comments": comments_since(sid, 0), "stats": stats(sid),
-                "health": health(sid)}
+                "health": health(sid), "timeline": timeline_since(sid, 0), "alerts": alerts_since(sid, 0)}
     return jsonable(await run_in_threadpool(build))
 
 
@@ -234,6 +279,7 @@ async def api_stream(sid: str) -> StreamingResponse:
     async def gen():
         since = time.time() - 1.0
         prod_sig, cmt_seq, tick, sess_sig = None, None, 0, None
+        v2_cur = dict.fromkeys(V2_EVENTS, since - 5.0)  # covers the gap after the snapshot; repeats are harmless
         while True:
             try:
                 now = time.time()
@@ -271,6 +317,8 @@ async def api_stream(sid: str) -> StreamingResponse:
                 if cm:
                     cmt_seq = cm[-1]["seq"]
                     yield f"event: comments\ndata: {json.dumps(jsonable(cm), ensure_ascii=False)}\n\n"
+                for name, rows in await run_in_threadpool(v2_changes, sid, v2_cur):
+                    yield f"event: {name}\ndata: {json.dumps(jsonable(rows), ensure_ascii=False)}\n\n"
                 if tick % 5 == 0:
                     st = await run_in_threadpool(stats, sid)
                     hl = await run_in_threadpool(health, sid)
@@ -330,6 +378,28 @@ async def api_choice(c: Choice) -> dict:
         raise HTTPException(400, "choice must be keep, drop or empty")
     await run_in_threadpool(q, "UPDATE clips SET shop_choice = %s WHERE stream_id = %s AND clip_id = %s "
                                "AND version = %s", (c.choice, c.stream_id, c.clip_id, c.version))
+    return {"ok": True}
+
+
+class Feedback(BaseModel):
+    stream_id: str
+    alert_id: str
+    verdict: str
+
+
+@app.post("/api/alerts/feedback")
+async def api_alert_feedback(f: Feedback) -> dict:
+    if f.verdict not in ("dung", "bao_nham", ""):
+        raise HTTPException(400, "verdict must be dung, bao_nham or empty")
+    key = (f.stream_id, f.alert_id)
+    if not await run_in_threadpool(q, "SELECT 1 AS x FROM alerts WHERE stream_id = %s AND alert_id = %s", key):
+        raise HTTPException(404, "unknown alert")
+    if f.verdict:
+        await run_in_threadpool(q, """INSERT INTO alert_feedback (stream_id, alert_id, verdict) VALUES (%s, %s, %s)
+            ON CONFLICT (stream_id, alert_id) DO UPDATE SET verdict = EXCLUDED.verdict, updated_at = NOW()""",
+                                (*key, f.verdict))
+    else:
+        await run_in_threadpool(q, "DELETE FROM alert_feedback WHERE stream_id = %s AND alert_id = %s", key)
     return {"ok": True}
 
 

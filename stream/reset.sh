@@ -11,9 +11,12 @@ rm -rf data/stream/checkpoints
 for t in $(docker exec liveclip-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --list | grep '^live\.'); do
   docker exec liveclip-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:29092 --delete --topic "$t" >/dev/null
 done
+docker exec -i liveclip-postgres psql -U liveclip -q >/dev/null < stream/sql/v2.sql  # an old volume may lack the v2 tables
 docker exec liveclip-postgres psql -U liveclip -qc \
-  "TRUNCATE sessions, sentences, products, cards, clips, room_stats, llm_calls, raw_events RESTART IDENTITY CASCADE"
+  "TRUNCATE sessions, sentences, products, cards, clips, room_stats, llm_calls, raw_events, timeline_10s, comment_labels, alerts, alert_feedback RESTART IDENTITY CASCADE"
 $COMPOSE up -d --no-deps --force-recreate spark
 # the export worker's consumer does not follow a deleted and recreated live.clips topic: restart it too
 $COMPOSE up -d --no-deps --force-recreate export
+# v2 timeline (profile v2): only when it is in use, same reason
+if [ -n "$(docker ps -q -f name=liveclip-timeline)" ]; then $COMPOSE --profile v2 up -d --no-deps --force-recreate timeline; fi
 echo "Reset done; wait until the 4 jobs print 'Started' (docker logs liveclip-spark), then replay."
