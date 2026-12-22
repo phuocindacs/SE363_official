@@ -40,6 +40,7 @@ sys.path.insert(0, str(ROOT / "stream"))
 import common  # noqa: E402
 sys.path.insert(0, str(ROOT / "stream" / "api"))
 import manager  # noqa: E402
+import guard  # noqa: E402
 
 WEB_DIR = ROOT / "stream" / "web"
 HLS_DIR = common.STREAM_DIR / "hls"
@@ -47,6 +48,7 @@ POLL_S = float(os.environ.get("LIVECLIP_API_POLL_S", "1.0"))
 MAX_SENTENCES = 400
 
 app = FastAPI(title="LiveClip-VN API", docs_url="/api/docs")
+guard.install(app)  # mã truy cập + /api/health (xem api/guard.py); không đặt LIVECLIP_ACCESS_CODE thì để mở
 
 
 def _mount(path: str, directory: Path, name: str) -> None:
@@ -361,6 +363,15 @@ def _bad(ex: Exception) -> HTTPException:
     return HTTPException(400, str(ex))
 
 
+def _room_slot() -> None:
+    """Giới hạn số phòng chạy cùng lúc (bản dùng thử); ném HTTP 429 kèm câu tiếng Việt."""
+    running = sum(1 for j in manager.jobs() if j["status"] in ("starting", "downloading", "running"))
+    try:
+        guard.check_new_room(running)
+    except ValueError as ex:
+        raise HTTPException(429, str(ex))
+
+
 @app.get("/api/manager/jobs")
 def api_jobs() -> list[dict]:
     return manager.jobs()
@@ -373,14 +384,16 @@ def api_videos() -> list[dict]:
 
 @app.post("/api/manager/live")
 def api_live(r: LiveReq) -> dict:
+    _room_slot()
     try:
-        return manager.start_live(r.link, r.minutes, r.category).to_dict()
+        return manager.start_live(r.link, guard.cap_minutes(r.minutes), r.category).to_dict()
     except ValueError as ex:
         raise _bad(ex)
 
 
 @app.post("/api/manager/local")
 def api_local(r: LocalReq) -> dict:
+    _room_slot()
     try:
         return manager.start_local(r.key, r.speed, r.with_events, r.start, r.end).to_dict()
     except ValueError as ex:
@@ -389,6 +402,7 @@ def api_local(r: LocalReq) -> dict:
 
 @app.post("/api/manager/url")
 def api_url(r: UrlReq) -> dict:
+    _room_slot()
     try:
         return manager.start_url(r.url, r.speed).to_dict()
     except ValueError as ex:
@@ -398,6 +412,10 @@ def api_url(r: UrlReq) -> dict:
 @app.put("/api/manager/upload")
 async def api_upload(request: Request, name: str = "video.mp4", speed: float = 1) -> dict:
     """Raw request body = the video file (no multipart dependency); saved to data/uploads/<room>/video.mp4."""
+    _room_slot()
+    cap = guard.limits()["max_upload_bytes"]
+    if int(request.headers.get("content-length") or 0) > cap:
+        raise HTTPException(413, f"Video quá lớn, bản dùng thử nhận tối đa {cap // 2**20} MB.")
     sid = manager.new_upload_sid(name)
     out = manager.UPLOADS / sid / "video.mp4"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -406,6 +424,10 @@ async def api_upload(request: Request, name: str = "video.mp4", speed: float = 1
         async for chunk in request.stream():
             f.write(chunk)
             size += len(chunk)
+            if size > cap:
+                f.close()
+                out.unlink(missing_ok=True)
+                raise HTTPException(413, f"Video quá lớn, bản dùng thử nhận tối đa {cap // 2**20} MB.")
     if size < 1000:
         out.unlink(missing_ok=True)
         raise HTTPException(400, "File rỗng hoặc tải lên bị ngắt")

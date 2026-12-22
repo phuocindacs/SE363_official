@@ -3,113 +3,179 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LiveClip phòng live</title>
-  <link rel="icon" href="data:,">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=17">
+  <meta name="color-scheme" content="light dark">
+  <title>LiveClip</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 24'%3E%3Crect width='32' height='24' rx='6' fill='%23e50914'/%3E%3Cpath d='M13 7l8 5-8 5z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css?v=20">
 </head>
-<body>
-  <header class="bar">
-    <div class="brand">LiveClip</div>
-    <label class="room-pick">
-      <span class="sr">Chọn phòng</span>
+<body class="empty">
+  <a class="skip" href="#products-sec">Đến danh sách món và clip</a>
+
+  <header class="top">
+    <a class="logo" href="/" aria-label="LiveClip, trang chủ"><i aria-hidden="true"></i><span>Live<b>Clip</b></span></a>
+    <label class="roombox">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z"/></svg>
+      <span class="sr">Chọn buổi live</span>
       <select id="room"></select>
     </label>
-    <button class="open-btn" id="open-btn" type="button">Mở phòng</button>
-    <div class="tally" id="tally" data-state="off"><span class="dot"></span><span id="tally-text">Chưa chạy</span></div>
-    <div class="clock" id="clock" title="Vị trí trong buổi live">0:00</div>
-    <dl class="kpis">
-      <div><dt>người xem</dt><dd id="k-viewers">–</dd></div>
-      <div><dt>comment trong phút trước</dt><dd id="k-cpm">–</dd></div>
-      <div><dt>món đã tách</dt><dd id="k-products">–</dd></div>
-      <div><dt>chi phí LLM</dt><dd id="k-cost">–</dd></div>
-    </dl>
+    <div class="top-actions">
+      <button class="btn create" id="open-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>Mở phòng</button>
+      <button class="icon-btn" id="help-btn" type="button" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">?</button>
+    </div>
   </header>
 
-  <main class="grid">
-    <section class="stage" aria-label="Video buổi live và comment">
-      <div class="screen">
-        <video id="video" muted playsinline></video>
-        <div class="no-video" id="no-video">Chưa có video cho phòng này</div>
-      </div>
-      <p class="now-selling" id="now-selling" hidden>Đang bán <b id="ns-name"></b></p>
-      <div class="chat">
-        <div class="col-head">
-          <h2>Comment người xem</h2>
-          <span class="note" id="c-count">Chưa có comment</span>
+  <div class="banner" id="banner" role="status" aria-live="polite" hidden></div>
+
+  <main class="watch">
+    <div class="maincol">
+
+      <!-- Màn chào: hiện khi chưa có buổi live nào -->
+      <section class="welcome" id="welcome" aria-labelledby="w-title">
+        <h1 id="w-title">Từ một buổi live bán hàng, ra danh sách món và clip để đăng</h1>
+        <p class="lead">LiveClip nghe host nói, tách từng món, điền thẻ món (tên, giá, công dụng) và chọn sẵn clip 30–90 giây cho mỗi món.</p>
+        <div class="w-cards">
+          <button class="w-card" id="w-demo" type="button">
+            <b>Chạy thử bằng video có sẵn</b>
+            <span>Một chạm, không cần chuẩn bị gì. Khoảng 3 phút là thấy món và clip đầu tiên.</span>
+          </button>
+          <button class="w-card" id="w-live" type="button">
+            <b>Theo dõi một buổi live TikTok</b>
+            <span>Dán link phòng live đang chạy, hệ thống xử lý ngay khi host đang nói.</span>
+          </button>
+          <button class="w-card" id="w-upload" type="button">
+            <b>Tải video lên</b>
+            <span>File mp4 hoặc link Google Drive của buổi live đã quay.</span>
+          </button>
         </div>
-        <p class="note small">Mới nhất ở dưới. Số bên trái là thời điểm trong buổi live.</p>
+        <ol class="w-steps" aria-label="Cách hoạt động">
+          <li><b>1</b><span>Mở phòng bằng một trong ba cách trên</span></li>
+          <li><b>2</b><span>Xem lời host, món và thẻ món hiện ra dần</span></li>
+          <li><b>3</b><span>Giữ hoặc bỏ từng clip, tải báo cáo Excel</span></li>
+        </ol>
+      </section>
+
+      <div class="stage" id="stage">
+        <section class="theater" aria-label="Video buổi live">
+          <div class="ambient" aria-hidden="true"></div>
+          <div class="screen">
+            <video id="video" muted playsinline></video>
+            <div class="no-video" id="no-video">Chưa có video cho phòng này</div>
+            <div class="vbar" id="vbar">
+              <input class="vb-seek" id="vb-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Tua video" disabled>
+              <button type="button" id="vb-play" aria-label="Phát hoặc tạm dừng" title="Phát / tạm dừng (phím cách)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5v14l11-7z"/><path class="i-pause" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+              <button type="button" id="vb-back" aria-label="Lùi 10 giây" title="Lùi 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg><span>10</span></button>
+              <button type="button" id="vb-fwd" aria-label="Tiến 10 giây" title="Tiến 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2l5 4-5 4V7a5 5 0 1 0 5 5h2a7 7 0 1 1-7-7z"/></svg><span>10</span></button>
+              <span class="vb-time" id="vb-time">0:00 / 0:00</span>
+              <button type="button" id="vb-mute" aria-label="Bật hoặc tắt tiếng" title="Tiếng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9z"/><path class="i-wave" d="M16 8a5 5 0 0 1 0 8M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="i-x" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+              <button type="button" id="vb-fs" aria-label="Toàn màn hình" title="Toàn màn hình"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v2H7v3H5zM14 5h5v5h-2V7h-3zM5 14h2v3h3v2H5zM17 14h2v5h-5v-2h3z"/></svg></button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="scrub" aria-label="Độ nóng của buổi live theo thời gian">
+        <div class="scrub-wrap">
+          <canvas id="heat" height="96" role="img" aria-label="Biểu đồ độ nóng theo thời gian"></canvas>
+          <div class="tip" id="heat-tip" hidden></div>
+        </div>
+        <ul class="key" aria-label="Chú thích">
+          <li class="k-heat" title="Độ nóng = 60% số comment + 40% số người xem mỗi phút, chuẩn hoá 0–1 trong riêng buổi live này. Đo mức tương tác, không phải đơn hàng.">Độ nóng (comment và người xem)</li>
+          <li class="k-ban">Giới thiệu, công dụng</li>
+          <li class="k-gia">Giá, chốt đơn</li>
+          <li class="k-khac">Khác</li>
+        </ul>
+      </section>
+
+      <section class="info" aria-label="Thông tin buổi live">
+        <h1 class="title" id="title">Chưa chọn buổi live</h1>
+        <div class="meta">
+          <div class="chip status" id="tally" data-state="off"><span class="dot"></span><span id="tally-text">Chưa chạy</span></div>
+          <div class="clock" id="clock" title="Vị trí trong buổi live">0:00</div>
+          <dl class="kpis">
+            <div><dt>Người xem</dt><dd id="k-viewers">–</dd></div>
+            <div><dt>Comment/phút</dt><dd id="k-cpm">–</dd></div>
+            <div><dt>Món đã tách</dt><dd id="k-products">–</dd></div>
+            <div><dt>Chi phí LLM</dt><dd id="k-cost">–</dd></div>
+          </dl>
+        </div>
+        <p class="now-selling" id="now-selling" hidden>Đang bán <b id="ns-name"></b></p>
+        <a class="btn tonal jump" id="jump-clips" href="#products-sec">Xem món và clip ↓</a>
+      </section>
+
+      <section class="products-sec" id="products-sec" aria-labelledby="prod-h">
+        <div class="sec-head">
+          <h2 id="prod-h">Món và clip <span class="count" id="prod-count"></span></h2>
+          <span class="note" id="shelf-hint">Món hiện ra khi host chuyển sang món khác, thường sau 30–60 giây.</span>
+          <span class="report" id="report" hidden>
+            <a class="btn tonal" id="rep-csv" href="#" download>Tải báo cáo Excel</a>
+            <a class="btn tonal" id="rep-html" href="#" target="_blank" rel="noopener">Bản in</a>
+          </span>
+        </div>
+        <ol id="products" class="products"></ol>
+      </section>
+
+      <section class="hot" id="hot" aria-labelledby="hot-h" hidden>
+        <div class="sec-head"><h2 id="hot-h">Khoảnh khắc nóng</h2>
+          <span class="note">Bấm để nhảy tới đoạn đó</span></div>
+        <ol id="hot-list" class="hot-list"></ol>
+      </section>
+    </div>
+
+    <aside class="side" aria-label="Lời host, comment và chỉ số">
+      <div class="side-tabs" role="tablist" aria-label="Chọn nội dung">
+        <button role="tab" id="tab-lines" aria-controls="pane-lines" aria-selected="true">Lời host</button>
+        <button role="tab" id="tab-comments" aria-controls="pane-comments" aria-selected="false">Comment <span class="count" id="c-count-badge"></span></button>
+        <button role="tab" id="tab-health" aria-controls="pane-health" aria-selected="false">Hệ thống</button>
+      </div>
+      <div class="pane" id="pane-lines" role="tabpanel" aria-labelledby="tab-lines">
+        <ul class="legend" aria-label="Màu theo pha bán hàng">
+          <li class="k-ban">giới thiệu, công dụng</li><li class="k-gia">giá, chốt đơn</li><li class="k-khac">khác</li>
+        </ul>
+        <ol id="lines" class="lines"></ol>
+        <button id="follow" class="follow" type="button" hidden>Về câu mới nhất</button>
+      </div>
+      <div class="pane" id="pane-comments" role="tabpanel" aria-labelledby="tab-comments" hidden>
+        <p class="note pad" id="c-count">Chưa có comment</p>
         <ol id="comments" class="comments"></ol>
       </div>
-    </section>
-
-    <section class="script" aria-label="Lời host">
-      <div class="col-head">
-        <h2>Lời host</h2>
-        <ul class="legend" aria-label="Màu theo pha bán hàng">
-          <li class="k-ban">giới thiệu, công dụng</li>
-          <li class="k-gia">giá, chốt đơn</li>
-          <li class="k-khac">khác</li>
-        </ul>
+      <div class="pane" id="pane-health" role="tabpanel" aria-labelledby="tab-health" hidden>
+        <p class="note pad">Tình trạng xử lý của buổi live này. Chỉ cần xem khi có gì đó chậm.</p>
+        <ul class="health" id="health"></ul>
       </div>
-      <ol id="lines" class="lines"></ol>
-      <button id="follow" class="follow" hidden>Về câu mới nhất</button>
-    </section>
-
-    <section class="shelf" aria-label="Món và clip">
-      <div class="col-head">
-        <h2>Món và clip</h2>
-        <span class="note" id="shelf-hint">Món hiện ra khi host chuyển sang món khác</span>
-        <span class="report" id="report" hidden>
-          <a id="rep-csv" href="#" download>Tải báo cáo (Excel)</a>
-          <a id="rep-html" href="#" target="_blank" rel="noopener">Bản in</a>
-        </span>
-      </div>
-      <ol id="products" class="products"></ol>
-    </section>
+    </aside>
   </main>
-
-  <footer class="timeline">
-    <canvas id="ribbon" height="92" aria-label="Pha bán hàng, món và người xem theo thời gian"></canvas>
-    <ul class="health" id="health"></ul>
-  </footer>
 
   <dialog id="opener" aria-labelledby="op-title">
     <form method="dialog" class="op-close"><button aria-label="Đóng">×</button></form>
     <h2 id="op-title">Mở phòng mới</h2>
     <div class="op-tabs" role="tablist">
-      <button role="tab" data-tab="live" aria-selected="true">Link TikTok live</button>
-      <button role="tab" data-tab="local" aria-selected="false">Video có sẵn trên máy</button>
+      <button role="tab" data-tab="local" aria-selected="true">Video có sẵn</button>
+      <button role="tab" data-tab="live" aria-selected="false">Link TikTok live</button>
       <button role="tab" data-tab="upload" aria-selected="false">Tải video lên</button>
     </div>
 
-    <form class="op-pane" data-pane="live" id="f-live">
-      <label>Link phòng live hoặc tên kênh
-        <input name="link" placeholder="https://www.tiktok.com/@cerave.vietnam_official/live" required></label>
-      <label>Theo dõi trong
-        <select name="minutes"><option value="15">15 phút</option><option value="30" selected>30 phút</option>
-          <option value="60">1 giờ</option><option value="180">3 giờ</option>
-          <option value="0">Đến khi live tắt</option></select></label>
-      <p class="note" id="until-note" hidden>Kênh live 24/7 (như CeraVe) sẽ chạy mãi và tốn tiền LLM theo giờ: nhớ bấm Dừng ở danh sách bên dưới.</p>
-      <p class="note">Hệ thống quay luồng, lấy comment và người xem, chép lời host rồi tách món ngay khi live đang chạy.
-        Kênh chưa live thì báo lại sau vài giây.</p>
-      <button class="primary">Bắt đầu theo dõi</button>
-    </form>
-
-    <form class="op-pane" data-pane="local" id="f-local" hidden>
-      <label>Video
+    <form class="op-pane" data-pane="local" id="f-local">
+      <label>Chọn video
         <select name="key" id="local-list" required></select></label>
       <div class="row">
         <label>Tốc độ
-          <select name="speed"><option value="1">×1, như live thật</option><option value="5" selected>×5</option></select></label>
-        <label>Bắt đầu từ phút <input name="from" type="number" min="0" step="1" value="0"></label>
+          <select name="speed"><option value="1">×1, như live thật</option><option value="5" selected>×5, nhanh hơn</option></select></label>
+        <label>Từ phút <input name="from" type="number" min="0" step="1" value="0"></label>
         <label>Đến phút <input name="to" type="number" min="0" step="1" placeholder="hết video"></label>
       </div>
       <label class="check"><input type="checkbox" name="events" checked> Phát kèm comment và người xem đã thu (nếu có)</label>
-      <p class="note">Lời host được chép lại bằng ASR theo đúng tốc độ phát, như một buổi live.</p>
+      <p class="note">Lời host được chép lại bằng nhận dạng giọng nói theo đúng tốc độ phát, như một buổi live.</p>
       <button class="primary">Chạy video này</button>
+    </form>
+
+    <form class="op-pane" data-pane="live" id="f-live" hidden>
+      <label>Link phòng live hoặc tên kênh
+        <input name="link" placeholder="https://www.tiktok.com/@tenkenh/live" required></label>
+      <label>Theo dõi trong
+        <select name="minutes"><option value="15">15 phút</option><option value="30" selected>30 phút</option>
+          <option value="60">1 giờ</option></select></label>
+      <p class="note">Kênh chưa live thì hệ thống báo lại sau vài giây. Đừng thử nhiều kênh liên tiếp: TikTok sẽ chặn tạm, đợi vài phút rồi mở lại.</p>
+      <button class="primary">Bắt đầu theo dõi</button>
     </form>
 
     <form class="op-pane" data-pane="upload" id="f-upload" hidden>
@@ -118,19 +184,36 @@
       <label>hoặc link video (Google Drive, mp4, m3u8)
         <input name="url" placeholder="https://drive.google.com/file/d/.../view"></label>
       <label>Tốc độ
-        <select name="speed"><option value="1" selected>×1, như live thật</option><option value="5">×5</option></select></label>
-      <p class="note">Video tải lên không có comment hay người xem, các phần đó để trống. Link Google Drive: file phải
-        bật "Bất kỳ ai có đường liên kết"; tải về một lần, lần sau dán lại link thì dùng luôn bản đã tải.</p>
+        <select name="speed"><option value="1" selected>×1, như live thật</option><option value="5">×5, nhanh hơn</option></select></label>
+      <p class="note">Video tải lên không có comment hay người xem. Link Google Drive phải bật "Bất kỳ ai có đường liên kết".</p>
       <progress id="up-prog" max="1" value="0" hidden></progress>
       <button class="primary">Tải lên và chạy</button>
     </form>
 
     <p class="op-error" id="op-error" role="alert" hidden></p>
-    <h3 class="op-sub">Phòng do trang này mở</h3>
+    <h3 class="op-sub">Phòng đã mở từ trang này</h3>
     <ol class="jobs" id="jobs"><li class="note">Chưa mở phòng nào.</li></ol>
   </dialog>
 
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-  <script src="/static/app.js?v=17"></script>
+  <dialog id="help" aria-labelledby="help-title">
+    <form method="dialog" class="op-close"><button aria-label="Đóng">×</button></form>
+    <h2 id="help-title">Cách dùng LiveClip</h2>
+    <ol class="help-steps">
+      <li><b>Mở phòng.</b> Bấm "Mở phòng", chọn video có sẵn, link TikTok live hoặc tải video lên.</li>
+      <li><b>Xem kết quả hiện dần.</b> Lời host nằm bên phải, mỗi câu có màu theo nội dung. Món xuất hiện bên dưới khi host chuyển sang món khác.</li>
+      <li><b>Chọn clip.</b> Mỗi món có vài clip: "Đạt" là nên đăng, "Tạm" là dùng được. Bấm "Giữ clip" hoặc "Bỏ clip" rồi tải về.</li>
+      <li><b>Lấy báo cáo.</b> Bấm "Tải báo cáo Excel" khi buổi live kết thúc.</li>
+    </ol>
+    <h3 class="op-sub">Đọc biểu đồ độ nóng</h3>
+    <p class="note">Đường vùng màu đỏ là mức tương tác theo phút: càng cao là càng nhiều comment và người xem. Dải màu bên dưới là pha lời host, hàng dưới cùng là từng món. "Khoảnh khắc nóng" là các đỉnh của đường này. Đây là mức tương tác, không phải số đơn hàng.</p>
+    <h3 class="op-sub">Nhãn "nghe lại"</h3>
+    <p class="note">Công dụng hoặc giá có nhãn này là chưa tìm thấy câu host nói đúng ý đó. Khoảng một nửa là ý đúng nhưng chữ nhận dạng giọng nói bị méo, nên hãy bấm vào mốc giờ để nghe lại trước khi đăng.</p>
+    <p class="note">Gặp lỗi? Tải lại trang (F5) là xong: dữ liệu của buổi live không mất.</p>
+  </dialog>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="/static/vendor/hls.min.js"></script>
+  <script src="/static/app.js?v=20"></script>
 </body>
 </html>
