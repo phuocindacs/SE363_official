@@ -246,6 +246,11 @@ def _apply_env(kind: str, name: str, cfg: dict[str, Any]) -> dict[str, Any]:
         val = os.environ.get(var, "").strip()
         if val:
             params[key] = val
+    # 23/12: itemize follows the card's account unless it has its own. DEFAULT_REGISTRY says so too, but a new database
+    # has an itemize row with "kaggle" (schema.sql) that hid it, and every itemize call failed auth.
+    card = os.environ.get("LIVECLIP_CARD_PROVIDER", "").strip()
+    if (kind, name) == ("prompt", "itemize") and card and not os.environ.get("LIVECLIP_ITEMIZE_PROVIDER", "").strip():
+        params["provider"] = card
     return {**cfg, "params": params}
 
 
