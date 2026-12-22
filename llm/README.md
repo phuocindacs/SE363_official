@@ -450,7 +450,7 @@ Cùng 30 món, cùng thứ tự như bản 1 (`tao` giữ map cũ, `--new` để
 lại được (trang lưu khoá khác, `cham_ten_v2`). Thử `tinh` với hai giám khảo đóng vai người chấm: Gemini j2 và Claude j2
 khớp nhãn 68% trên 90 cặp (món, bộ chữ) của mẫu này, lệch chủ yếu ở chi tiết phân biệt (64%), loại hàng 94%.
 
-## Sửa tách món đêm 22/11 (Daniel giao chạy qua đêm: hướng 1, 2, 3)
+## Sửa tách món (22/11): ba hướng
 
 Lỗi soi ở test (`segment.py eval --misses --context N`): Qwen tạo nhiều món cùng mã giỏ (locknlock "mã 34" ×3); chỗ
 host nói rõ "qua mã ba tư" ngay đầu khúc 300s vẫn bị gán món cũ; còn lại là ASR méo tên và luật prompt đánh đổi.
@@ -534,7 +534,7 @@ cho thẻ thì phải dặn giữ chi tiết phân biệt món (chọn trên tra
 
 Máy chủ Qwen trường hỏng từ ~2:50 ngày 24/11 (trả "!!!!", bật suy nghĩ thì rỗng). Trên Kaggle Model Proxy,
 `qwen/qwen3-next-80b-a3b-instruct` có trong danh sách nhưng gọi báo 404; Gemini 3 Flash gọi được. Chạy cùng cấu hình
-online (v2c, khúc 300s, soát 240s), không gửi temperature (proxy), qua tài khoản Kaggle thứ hai (`--provider kaggle2`).
+online (v2c, khúc 300s, soát 240s), không gửi temperature (proxy).
 Chọn trên train (soát 240s thêm +0,01, giữ cho giống cấu hình Qwen), test chạy một lần.
 
 | | train ±15s / ±30s F1 | train ghép | test ±15s / ±30s F1 | test ghép |
@@ -546,8 +546,8 @@ Chọn trên train (soát 240s thêm +0,01, giữ cho giống cấu hình Qwen),
 Thẻ Sonnet trên món Gemini (cả chuỗi test): tên F1 0,53, brand 75%, ngành 93%, giá 11/18 (bịa 15%), claims 0,48;
 món Qwen: 0,57, 76%, 90%, 10/18, 0,48. Tách tốt hơn nhưng thẻ ngang.
 
-Chi phí: Gemini tách cả train ~2,5 USD (~0,1 USD/cửa sổ 40 phút). Proxy Kaggle là công cụ benchmark; dùng Gemini cho
-bản chạy thật thì phải gọi API Google riêng. Lệnh xem model và hạn mức: `llm/providers.py kaggle-models [--provider kaggle2]`.
+Chi phí: Gemini tách cả train ~2,5 USD (~0,1 USD/cửa sổ 40 phút). Proxy Kaggle là công cụ benchmark nên
+chỉ hợp để thử; chạy lâu dài thì dùng provider `google`. Lệnh xem model: `llm/providers.py kaggle-models`.
 Kết quả: `data/llm/google-gemini-3-flash-preview/seg_v2c_t0_c300{,_split240}/`.
 
 **Gemini 3.1 Flash-Lite (24/11 tối), chỉ train.** Lý do thử: Free tier của API Google cho Gemini 3 Flash chỉ 20

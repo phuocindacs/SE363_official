@@ -16,7 +16,7 @@ Kaggle của chính tài khoản đó.
     python collect/kaggle_chain.py status                      # trạng thái 2 notebook, gậy, nhật ký từng phiên trên Drive
     python collect/kaggle_chain.py stop [--now]                # cờ dừng: không nối phiên mới; --now: dừng quay ngay
 
-Tài khoản Kaggle: thêm `--token-file ~/.kaggle_2/access_token.txt` trước tên lệnh (mặc định ~/.kaggle). Mọi lệnh
+Tài khoản Kaggle: token để chỗ khác thì thêm `--token-file <file>` trước tên lệnh (mặc định ~/.kaggle). Mọi lệnh
 phải cùng một tài khoản: dataset riêng tư chỉ chủ của nó gắn được vào notebook.
 
 Chế độ thử (`start --mode test`): mỗi phiên quay 18 phút, đẩy phiên sau ở phút 8, dừng sau 2 đời, chất lượng ld, canh
@@ -486,15 +486,15 @@ _RCLONE: list[str] = []
 
 
 def rclone_config(args) -> list[str]:
-    """Lệnh rclone kèm --config nếu cần: tự tìm file thấy được remote gdrive (app Claude là gói MSIX nên rclone.conf
-    thật nằm trong LocalCache, tab Terminal không thấy nếu không chỉ đường dẫn)."""
+    """Lệnh rclone kèm --config nếu cần: tự tìm file thấy được remote gdrive (terminal chạy trong app dạng MSIX
+    trên Windows ghi rclone.conf vào LocalCache của app đó, terminal khác không thấy nếu không chỉ đường dẫn)."""
     if _RCLONE:
         return _RCLONE
     exe = shutil.which("rclone")
     if not exe:
         sys.exit("rclone not found on PATH")
     cands = [args.rclone_config, os.environ.get("RCLONE_CONFIG"), None,
-             *glob.glob(os.path.expandvars(r"%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\rclone\rclone.conf"))]
+             *glob.glob(os.path.expandvars(r"%LOCALAPPDATA%\Packages\*\LocalCache\Roaming\rclone\rclone.conf"))]
     for c in cands:
         opt = ["--config", c] if c else []
         r = subprocess.run([exe, *opt, "listremotes"], capture_output=True, text=True)

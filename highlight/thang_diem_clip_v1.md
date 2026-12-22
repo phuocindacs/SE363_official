@@ -1,4 +1,4 @@
-# Thang điểm clip highlight v1 (bản nháp, chờ Daniel và Tân sửa)
+# Thang điểm clip highlight v1
 
 ## Mục đích
 
@@ -8,7 +8,7 @@ Shop không cần máy đoán trúng đúng clip một người đã chọn. Sho
 
 1. Với mỗi món, cắt **mọi clip không trùng nhau** (hai clip chồng nhau quá 30% thì bỏ clip điểm thấp hơn) và xếp theo điểm.
 2. Chấm từng clip theo thang dưới đây. **Clip nào đạt thì đưa hết**, xếp từ điểm cao xuống; shop tự chọn clip để đăng.
-3. Món không có clip nào đạt: vẫn đưa **clip điểm cao nhất**, gắn nhãn "tạm, chưa đạt" (thay cờ `weak_hl`), để món nào cũng có ít nhất một highlight (Daniel lo không có HL, 25/11).
+3. Món không có clip nào đạt: vẫn đưa **clip điểm cao nhất**, gắn nhãn "tạm, chưa đạt" (thay cờ `weak_hl`), để món nào cũng có ít nhất một highlight.
 
 Số clip mỗi món vì vậy tùy món: món ngắn thường 1–2 clip, món dài nhiều hơn. Đo trên train (món nhãn, công thức 3 nhóm, chưa có ngưỡng): cắt hết thì trung bình 3,1 clip mỗi món, món từ 3 phút 6,5 clip. Vì vậy **ngưỡng "đạt" là thứ quyết định**: không có ngưỡng thì máy đưa gần như cả món.
 

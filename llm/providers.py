@@ -5,7 +5,7 @@ Nhà cung cấp LLM dạng OpenAI (`/chat/completions`) cho llm/card.py và llm/
     uit-qwen   LLM trường tự host: Qwen3.8-27B, https://llm.uit.edu.vn/qwen/v1, BẬT suy nghĩ (mặc định)
     uit-gemma  LLM trường: Gemma 4 26B-A4B, https://llm.uit.edu.vn/gemma/v1
 
-LLM trường (trang giới thiệu, Daniel gửi 17/11): chỉ vào được từ mạng nội bộ UIT (ở nhà thì phải VPN trường), một khoá
+LLM trường (theo trang giới thiệu, 17/11): chỉ vào được từ mạng nội bộ UIT (ở nhà thì phải VPN trường), một khoá
 dùng cho cả hai model, tối đa 32.768 token mỗi request TÍNH CẢ câu hỏi lẫn câu trả lời (và phần suy nghĩ), tối đa
 20 phút mỗi request. Dữ liệu không ra ngoài trường.
 
@@ -77,8 +77,7 @@ PROVIDERS = {
                "key_file": "~/.gemini/api_key", "key_file_env": "GEMINI_KEY_FILE",
                "thinking": "effort", "json_mode": False, "context": None,
                "timeout": 300, "workers": 8, "sampling": {"temperature": 0}},
-    # 22/11: Model Proxy của Kaggle Benchmarks (tài khoản Kaggle của Daniel, quota 10 USD/ngày, 100 USD/tháng), dùng để
-    # chấm/so model (đúng mục đích benchmark), không dùng làm backend pipeline. Khoá ngắn hạn: lấy bằng
+    # 22/11: Model Proxy của Kaggle Benchmarks, dùng để thử và so model. Khoá ngắn hạn: lấy bằng
     # `kaggle b auth -y --env-file ~/.kaggle_benchmarks.env` (ngoài repo); URL + khoá đọc từ file đó. Khoá cục bộ chỉ
     # gọi được LLMS_AVAILABLE (`kaggle b init`): claude-sonnet-5, gemini-3-flash-preview, gpt-oss-120b, qwen3-next-80b…
     "kaggle": {"base_url": None, "model": "anthropic/claude-sonnet-5@default", "key_env": "MODEL_PROXY_API_KEY",
@@ -88,9 +87,8 @@ PROVIDERS = {
                # Claude Sonnet 5 báo 400 "temperature is deprecated": không gửi tham số lấy mẫu nào (no_sampling)
                "context": None, "timeout": 600, "workers": 8, "sampling": {}, "no_sampling": True},
 }
-# kaggle2–kaggle6: các tài khoản Kaggle khác, mỗi tài khoản quota riêng 10 USD/ngày, dùng khi tài khoản đầu hết quota. Token Kaggle
-# đọc từ ~/.kaggle_2/access_token.txt (ngoài repo), khoá proxy ghi vào ~/.kaggle_benchmarks_2.env. Cùng model nên
-# kết quả cache chung thư mục với "kaggle".
+# kaggle2–kaggle6: cùng proxy và cùng model với "kaggle", mỗi cấu hình đọc file khoá riêng ngoài repo (biến *_ENV,
+# *_TOKEN_FILE). Kết quả cache chung thư mục với "kaggle".
 PROVIDERS["kaggle2"] = {**PROVIDERS["kaggle"], "env_file": "~/.kaggle_benchmarks_2.env",
                         "env_file_env": "KAGGLE_BENCHMARKS_2_ENV",
                         "token_file": "~/.kaggle_2/access_token.txt", "token_file_env": "KAGGLE_2_TOKEN_FILE"}
@@ -109,7 +107,7 @@ PROVIDERS["kaggle6"] = {**PROVIDERS["kaggle"], "env_file": "~/.kaggle_benchmarks
 
 
 def is_kaggle(name: str) -> bool:
-    """Provider là proxy Kaggle Benchmarks (kaggle, kaggle2, kaggle3, kaggle4)."""
+    """Provider là proxy Kaggle Benchmarks (kaggle, kaggle2…)."""
     return bool(PROVIDERS.get(name, {}).get("env_file"))
 
 
@@ -119,7 +117,7 @@ def _secret_path(cfg: dict, field: str, env_field: str) -> str | None:
 
 
 def kaggle_cli_env(cfg: dict) -> dict:
-    """Biến môi trường cho lệnh `kaggle`: tài khoản thứ hai truyền token qua KAGGLE_API_TOKEN (không in, không ghi)."""
+    """Biến môi trường cho lệnh `kaggle`: cấu hình có file token riêng thì truyền qua KAGGLE_API_TOKEN (không in, không ghi)."""
     env = dict(os.environ)
     tok_path = _secret_path(cfg, "token_file", "token_file_env")
     if tok_path:
@@ -370,7 +368,7 @@ def refresh_kaggle(cfg: dict, stale: str) -> str:
     """24/11: khoá Model Proxy của Kaggle chỉ sống 1 giờ. Hết hạn thì gọi lại `kaggle b auth` (dùng token Kaggle đã
     đăng nhập ở ~/.kaggle, ngoài repo) rồi đọc khoá mới từ env file. Một luồng làm, các luồng khác dùng lại."""
     env_file = str(env_file_path(cfg))
-    with _REFRESH:  # 27/11: khoá mới giữ theo từng tài khoản (env file), một tiến trình có thể dùng nhiều tài khoản
+    with _REFRESH:  # 27/11: khoá mới giữ theo từng file khoá (env file), một tiến trình có thể dùng nhiều cấu hình
         if _FRESH.get(env_file) and _FRESH[env_file] != stale:
             return _FRESH[env_file]
         # 8/12: write to a file of this process, then rename over the shared one (atomic): Spark's Python workers are

@@ -152,7 +152,7 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
      Trung bình 2,33 mục mỗi món đoán, 7% mục thừa.
    - Tập phát triển: 12/19 món (chỉ tên đoạn: 2/19).
    - Tốn khoảng 0,0015 USD mỗi món.
-   - Mặc định tắt vì thêm một lượt gọi mỗi món, dùng chung tài khoản Kaggle với thẻ món (`LIVECLIP_ITEMIZE_PROVIDER`
+   - Mặc định tắt vì thêm một lượt gọi mỗi món, dùng chung provider với thẻ món (`LIVECLIP_ITEMIZE_PROVIDER`
      trống thì theo `LIVECLIP_CARD_PROVIDER`).
    - Phòng live thật `tt_cool.coolmate_20261221_0345` (15 phút): 3 món, 3 lượt khai, 0 lỗi, 0,006 USD. Báo cáo hiện mục
      này ở 2 món; đoạn set bộ có thêm "áo khoác gió mã 3" host bán lẻ ngay trong đoạn.
@@ -168,7 +168,7 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
 - Đo tốc độ PhoBERT không cần Kafka: `load_test.py --offline-bench --copies 1 --sample 96 --threads 4 8 12 16`.
 - Tách món J2: 17 món (offline 15: tách combo m01 thành 2, thêm kem đêm Retinal), 89,6% câu cùng món.
 - Thẻ + clip J3: giá bán khớp ở mọi món hai bên đều có giá (trừ món bị tách), 90 clip (offline 87), 68 clip trùng ±5 giây.
-- LLM: kaggle2, ~0,11 USD (tách món lấy từ cache). Export mp4 chạy, dashboard hiện thẻ + clip + nút Giữ/Bỏ.
+- LLM: proxy Kaggle, ~0,11 USD (tách món lấy từ cache). Export mp4 chạy, dashboard hiện thẻ + clip + nút Giữ/Bỏ.
 
 ### Dùng image có sẵn thay vì build (máy khác, 27/11)
 
