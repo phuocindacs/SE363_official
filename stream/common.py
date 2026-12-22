@@ -103,6 +103,22 @@ DEFAULT_REGISTRY = {
             "thinking": "minimal",
         },
     },
+    # 18/12: itemize pass (llm/khai_mon.py), runs only with LIVECLIP_ITEMIZE=1
+    ("prompt", "itemize"): {
+        "version": "khai_v6_minimal",
+        "path": "llm/khai_mon.py",
+        "params": {
+            # 21/12: empty = the card's account (LIVECLIP_CARD_PROVIDER); a fixed "kaggle" failed auth on a machine
+            # whose .env points the card at kaggle2
+            "provider": (os.environ.get("LIVECLIP_ITEMIZE_PROVIDER", "").strip()
+                         or os.environ.get("LIVECLIP_CARD_PROVIDER", "").strip() or "kaggle"),
+            "model": os.environ.get("LIVECLIP_ITEMIZE_MODEL", "google/gemini-3-flash-preview"),
+            "prompt": "khai_v6",
+            "thinking": "minimal",
+            "with_prev": True,
+            "max_tokens": 8192,
+        },
+    },
 }
 
 
@@ -195,6 +211,8 @@ SCHEMA_UPDATES = [
     "ALTER TABLE cards ADD COLUMN IF NOT EXISTS sale_quote_ok BOOLEAN",
     "ALTER TABLE cards ADD COLUMN IF NOT EXISTS sale_quote_t DOUBLE PRECISION",
     "ALTER TABLE cards ADD COLUMN IF NOT EXISTS prices JSONB NOT NULL DEFAULT '[]'::jsonb",
+    # 18/12: items the host sold in the product's segment (llm/khai_mon.py, LIVECLIP_ITEMIZE=1)
+    "ALTER TABLE cards ADD COLUMN IF NOT EXISTS items JSONB NOT NULL DEFAULT '[]'::jsonb",
 ]
 _SCHEMA_DONE: set[str] = set()
 
@@ -213,10 +231,12 @@ def ensure_schema_updates(conn) -> None:
 # Env vars set in docker/.env win over the registry row, so switching provider (kaggle -> kaggle3, google) or
 # prompt does not need a SQL update. Keys: (kind, name) -> {param: env var}.
 ENV_OVERRIDES = {
-    ("prompt", "segment"): {"provider": "LIVECLIP_SEG_PROVIDER", "model": "LIVECLIP_SEG_MODEL"},
+    ("prompt", "segment"): {"provider": "LIVECLIP_SEG_PROVIDER", "model": "LIVECLIP_SEG_MODEL",
+                            "min_run": "LIVECLIP_SEG_MIN_RUN"},
     ("prompt", "card"): {"provider": "LIVECLIP_CARD_PROVIDER", "model": "LIVECLIP_CARD_MODEL",
                          "prompt": "LIVECLIP_CARD_PROMPT"},
     ("prompt", "clip_judge"): {"provider": "LIVECLIP_CLIP_PROVIDER", "model": "LIVECLIP_CLIP_MODEL"},
+    ("prompt", "itemize"): {"provider": "LIVECLIP_ITEMIZE_PROVIDER", "model": "LIVECLIP_ITEMIZE_MODEL"},
 }
 
 

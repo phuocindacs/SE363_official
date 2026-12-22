@@ -7,6 +7,8 @@ Reads `live.products` (`close`, `final`) from Kafka. For each `(stream_id, produ
   3. Extracts product card via `llm/card.py` through `llm_gate` (model/prompt from `model_registry`).
   4. Generates candidate 30-90s clips via `highlight/chon_hl.py` (`top_clips(..., 99, 0.3)`).
   5. Judges candidate clips via `highlight/cham_clip.py` (`clip_j2`, `thinking=minimal`) through `llm_gate`.
+     With LIVECLIP_ITEMIZE=1 (18/12, default off), lists every item the host sold in the product's segment
+     (`llm/khai_mon.py`, job `itemize`) alongside steps 3-5, so a product merged into another one still shows up.
   6. Selects shop clips via `chon_hl.shop_clips` and assembles results via `pipeline/product_result.build_product`.
   7. Persists `cards` and `clips` in Postgres, supersedes older versions, and emits `live.clips` to Kafka.
 
@@ -18,6 +20,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -32,6 +35,7 @@ common.ensure_repo_paths()
 import card  # noqa: E402
 import cham_clip  # noqa: E402
 import chon_hl  # noqa: E402
+import khai_mon  # noqa: E402
 import llm_hl  # noqa: E402
 import product_result  # noqa: E402
 import providers  # noqa: E402
@@ -91,6 +95,40 @@ def _clip_args(cfg: dict[str, Any]) -> argparse.Namespace:
     return la
 
 
+def itemize_enabled() -> bool:
+    """18/12: the itemize pass (one more LLM call per product) runs only with LIVECLIP_ITEMIZE=1. Off by default: it
+    adds a call per product on the same Kaggle account as the card (first live room: 21/12)."""
+    return os.environ.get("LIVECLIP_ITEMIZE", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _itemize_args(cfg: dict[str, Any]) -> argparse.Namespace:
+    prov = cfg.get("provider") or "kaggle"
+    model = cfg.get("model") or "google/gemini-3-flash-preview"
+    la = llm_hl.llm_args(prov, model, workers=4)
+    la.thinking = cfg.get("thinking") or khai_mon.THINKING
+    la.max_tokens = int(cfg.get("max_tokens") or khai_mon.MAX_TOKENS)
+    return la
+
+
+def _itemize_result(fut, pool, utts, texts, mine, sid, pcode) -> list[dict]:
+    """Wait for the itemize call started next to the card; any failure leaves the product with no items."""
+    if fut is None:
+        return []
+    try:
+        resp = fut.result()
+        content = ((((resp or {}).get("choices") or [{}])[0].get("message")) or {}).get("content") or ""
+        parsed = khai_mon.parse_items(content)
+        if parsed is None:
+            print(f"[J3] itemize: unreadable answer {sid} {pcode}", flush=True)
+            return []
+        return khai_mon.ground(parsed, utts, texts, mine)
+    except Exception as ex:  # noqa: BLE001
+        print(f"[J3] itemize error {sid} {pcode}: {ex}", flush=True)
+        return []
+    finally:
+        pool.shutdown(wait=False)
+
+
 def _pin_times_from_events(shop_events: list[dict]) -> list[float]:
     """Compute pin change timestamps from raw shop_events (mirrors tien_ich.pin_changes_g)."""
     out, last = [], None
@@ -148,6 +186,7 @@ def process_product_event(
     gate: llm_gate.LLMGate | None = None,
     card_cfg: dict[str, Any] | None = None,
     clip_cfg: dict[str, Any] | None = None,
+    itemize_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Process one `close` or `final` product event and return card, clips, phase updates, and Kafka messages.
 
@@ -160,6 +199,7 @@ def process_product_event(
         pin_times:    list[float] sorted by t
         viewers:      list[(t, viewers_int)] sorted by t
         shop:         str
+        prod_names:   dict[product code -> name] (optional; the itemize pass lists the products sold before)
     """
     w = _ensure_g3()
     sid = ev["stream_id"]
@@ -176,7 +216,7 @@ def process_product_event(
             segs.append((uid_to_idx[a_id], uid_to_idx[b_id]))
     if not segs:
         return {"stream_id": sid, "product": pcode, "version": version, "card": {}, "clips": [], "clip_msgs": [],
-                "phase_updates": {}}
+                "phase_updates": {}, "items": []}
 
     # Ensure current product's segments are reflected in `lab` for LightGBM feature F
     lab = list(ctx.get("prod_labels") or [None] * len(utts))
@@ -223,6 +263,21 @@ def process_product_event(
     item = {"key": pcode, "stream_id": sid, "unit": u["unit"], "side": "online",
             "shop": u["shop"], "lines": prod_lines}
     card_body = card.body_for(item, ca)
+
+    # Step 2b (18/12): itemize the segment (prompt khai_v6), in its own thread while the card and clips run
+    it_fut, it_pool, it_model = None, None, ""
+    if gate is not None and itemize_enabled():
+        i_cfg = itemize_cfg or common.get_active_model("prompt", "itemize")["params"]
+        ia = _itemize_args(i_cfg)
+        it_model = ia.model
+        it_lines = [khai_mon.line(utts[i]["utt_id"], utts[i]["start"], texts.get(utts[i]["utt_id"], ""))
+                    for i in line_utts]
+        prev = khai_mon.prev_names(lab, pcode, ctx.get("prod_names") or {}) if i_cfg.get("with_prev", True) else []
+        it_body = providers.make_body(ia, khai_mon.messages(it_lines, prev, i_cfg.get("prompt") or
+                                                            khai_mon.PROMPT_VERSION))
+        it_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        it_fut = it_pool.submit(gate.call, ia, None, it_body, job="itemize", stream_id=sid)
+
     card_info: dict[str, Any] = {}
     if gate is not None:
         try:
@@ -267,6 +322,8 @@ def process_product_event(
                 except Exception as ex:  # noqa: BLE001
                     print(f"[J3] clip judge error {sid} {pcode}: {ex}", flush=True)
 
+    items = _itemize_result(it_fut, it_pool, utts, texts, line_utts, sid, pcode)
+
     # Step 5 & 6: Shop clip selection & build_product
     viewers = ctx.get("viewers") or []
     built = product_result.build_product(
@@ -302,6 +359,8 @@ def process_product_event(
         "clip_meta": built["clip_meta"],
         "clip_msgs": clip_msgs,
         "phase_updates": phase_updates,
+        "items": items,
+        "items_model": it_model,
     }
 
 
@@ -349,6 +408,14 @@ def load_session_ctx_pg(conn, sid: str) -> dict[str, Any]:
                 pb_probs[f"{sid}/{uid}"] = [float(x) for x in pr]
             prod_labels.append(pcode)
 
+        # 18/12: names of the products of the room (latest version), for the itemize prompt
+        cur.execute(
+            "SELECT DISTINCT ON (product) product, name, status FROM products WHERE stream_id = %s "
+            "ORDER BY product, version DESC",
+            (sid,),
+        )
+        prod_names = {p: (n or "") for p, n, st in cur.fetchall() if st != "dropped"}
+
         cur.execute(
             "SELECT kind, t, payload FROM raw_events WHERE stream_id = %s ORDER BY t ASC",
             (sid,),
@@ -374,6 +441,7 @@ def load_session_ctx_pg(conn, sid: str) -> dict[str, Any]:
         "comments_tv": comments_tv,
         "pin_times": _pin_times_from_events(shop_events),
         "viewers": viewers,
+        "prod_names": prod_names,
     }
 
 
@@ -394,20 +462,23 @@ def persist_product_result_pg(conn, result: dict[str, Any]) -> None:
             )
         cur.execute(
             "INSERT INTO cards (stream_id, product, version, name, brand, category, sale_price, list_price, "
-            "claims, claim_sources, price_hint, price_time, sale_quote, sale_quote_ok, sale_quote_t, prices, model) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s, %s, %s, %s::jsonb, %s) "
+            "claims, claim_sources, price_hint, price_time, sale_quote, sale_quote_ok, sale_quote_t, prices, items, "
+            "model) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s, %s, %s, %s::jsonb, "
+            "%s::jsonb, %s) "
             "ON CONFLICT (stream_id, product, version) DO UPDATE SET "
             "name=EXCLUDED.name, brand=EXCLUDED.brand, category=EXCLUDED.category, "
             "sale_price=EXCLUDED.sale_price, list_price=EXCLUDED.list_price, claims=EXCLUDED.claims, "
             "claim_sources=EXCLUDED.claim_sources, "
             "price_hint=EXCLUDED.price_hint, price_time=EXCLUDED.price_time, "
             "sale_quote=EXCLUDED.sale_quote, sale_quote_ok=EXCLUDED.sale_quote_ok, "
-            "sale_quote_t=EXCLUDED.sale_quote_t, prices=EXCLUDED.prices, model=EXCLUDED.model",
+            "sale_quote_t=EXCLUDED.sale_quote_t, prices=EXCLUDED.prices, items=EXCLUDED.items, model=EXCLUDED.model",
             (sid, pcode, version, ci.get("name") or "", ci.get("brand") or "", ci.get("category") or "",
              ci.get("sale_price"), ci.get("list_price"), json.dumps(ci.get("claims") or [], ensure_ascii=False),
              json.dumps(ci.get("claim_sources") or [], ensure_ascii=False), ci.get("price_hint") or "",
              ci.get("price_time") or "", ci.get("sale_quote") or "", ci.get("sale_quote_ok"), ci.get("sale_quote_t"),
-             json.dumps(ci.get("prices") or [], ensure_ascii=False), result.get("card_model") or ""),
+             json.dumps(ci.get("prices") or [], ensure_ascii=False),
+             json.dumps(result.get("items") or [], ensure_ascii=False), result.get("card_model") or ""),
         )
         for cm in result.get("clip_msgs") or []:
             cur.execute(

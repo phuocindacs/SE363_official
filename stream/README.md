@@ -36,6 +36,7 @@ Triển khai theo **[ke_hoach_khung_v2.md](ke_hoach_khung_v2.md)** (Kafka KRaft 
 .venv/Scripts/python.exe stream/test_claim_sources.py
 .venv/Scripts/python.exe stream/test_llm_cost.py
 .venv/Scripts/python.exe stream/test_registry.py
+.venv/Scripts/python.exe stream/test_khai_mon.py   # khai món trong đoạn (18/12): câu trả lời LLM viết sẵn, 0 lượt gọi
 .venv/Scripts/python.exe airflow/test_dags.py   # 2 DAG: render lệnh như Airflow, bash -n, argparse của từng script
 .venv/Scripts/python.exe llm/test_providers.py
 docker exec liveclip-spark python3 /app/src/stream/test_j4_rooms.py   # cần pyspark: chạy trong container Spark
@@ -141,7 +142,22 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    - Kafka từ máy host: `localhost:9092`; Postgres: `localhost:5432`
 5. Trong Git Bash, `docker exec ... /app/src/...` phải đặt `MSYS_NO_PATHCONV=1`, không thì đường dẫn bị đổi thành `C:/Program Files/Git/app/...`.
 6. So với bản offline: `docker exec -e POSTGRES_DSN=postgresql://liveclip:liveclip@postgres:5432/liveclip liveclip-ingest python3 /app/src/stream/so_offline.py --session <phiên> --offline data/pipeline/<thư mục run_session.py>` → `data/stream/so_offline_<phiên>.md`.
-7. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
+7. Khai món trong đoạn (18/12, mặc định tắt): đặt `LIVECLIP_ITEMIZE=1` trong `docker/.env` rồi tạo lại container
+   `spark`. Khi đó J3 gọi thêm một lượt Gemini cho mỗi món (`llm/khai_mon.py`, prompt `khai_v6`, job `itemize` trong
+   `llm_calls`). Lượt này liệt kê những thứ host bán trong đoạn của món (món chính, món riêng, biến thể, combo, quà
+   tặng), kèm câu bắt đầu và lời host, rồi lưu vào `cards.items`. Báo cáo HTML hiện danh sách này dưới thẻ món
+   ("Đoạn này host còn bán / nhắc") khi có từ 2 mục trở lên hoặc có một món riêng.
+   - Lượt này không làm tách món tốt hơn: F1 giữ nguyên. Nó làm lỗi gộp lộ ra trên báo cáo.
+   - Tập kiểm tra giữ riêng: 4/5 món bị gộp được khai đúng tên, với mốc trong quãng thật ±30 giây (chỉ tên đoạn: 1/5).
+     Trung bình 2,33 mục mỗi món đoán, 7% mục thừa.
+   - Tập phát triển: 12/19 món (chỉ tên đoạn: 2/19).
+   - Tốn khoảng 0,0015 USD mỗi món.
+   - Mặc định tắt vì thêm một lượt gọi mỗi món, dùng chung tài khoản Kaggle với thẻ món (`LIVECLIP_ITEMIZE_PROVIDER`
+     trống thì theo `LIVECLIP_CARD_PROVIDER`).
+   - Phòng live thật `tt_cool.coolmate_20261221_0345` (15 phút): 3 món, 3 lượt khai, 0 lỗi, 0,006 USD. Báo cáo hiện mục
+     này ở 2 món; đoạn set bộ có thêm "áo khoác gió mã 3" host bán lẻ ngay trong đoạn.
+   - Lỗi hay câu trả lời hỏng thì món chỉ không có danh sách; thẻ và clip không đổi.
+8. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)
 
@@ -220,6 +236,7 @@ chứa `__af` (do chính DAG phát lại) bị bỏ qua, vì lần chạy bấm 
 |---|---|---|
 | `LIVECLIP_AUTO_REPORT` | 1 | 0 = tắt tự gọi DAG |
 | `LIVECLIP_AUTO_PUSH_DRIVE` | 0 | 1 = lần gọi tự động đẩy báo cáo + clip lên `gdrive:LiveClip/online/<mã phòng>/` (cần `rclone.conf` trong thư mục secret) |
+| `LIVECLIP_AUTO_PUSH_VIDEO` | 1 | Khi `LIVECLIP_AUTO_PUSH_DRIVE=1`: live xong thì ghép các mảnh quay thành một `video.mp4` và đẩy kèm comment, ghim lên `gdrive:LiveClip/online/<mã phòng>/raw/` (`collect/save_video.py`, khoảng 0,5 GB mỗi giờ, không xoá gì trên máy; thử với live thật 21/12: phòng 15 phút 227 MB); 0 = chỉ giữ trên máy |
 | `LIVECLIP_AUTO_TIMEOUT_MIN` | 180 | Chờ tối đa bao lâu cho món và clip của phòng xong |
 
 Đổi biến thì `docker compose -f docker/compose.yml up -d airflow` (tạo lại container). Thử không cần Kafka:
@@ -284,6 +301,45 @@ VAD khi đó không nghe ra lời: 10 phút live chỉ ra 7 câu, 5 phút thử 
 món. `asr_worker.py` giờ chuẩn hoá tiếng bằng `dynaudnorm` (ffmpeg, theo thời gian thực) trước VAD: cùng 5 phút ra đủ
 lời host; tiếng bình thường không bị hại (10 phút CeraVe ban ngày 2.341 từ so với 2.294 không lọc). Bản HLS cho trang
 cũng mã hoá lại tiếng với cùng bộ lọc (−44 → −19 LUFS), hình giữ nguyên. Tắt: `--audio-filter ""`.
+
+**Dấu câu trước khi cắt câu (21/12, mặc định tắt):** Gipformer không ra dấu câu, nên host nói liền không nghỉ thì câu bị
+cắt cứng ở 18 giây (phòng midora: 95/98 câu), một câu dính nhiều món. `LIVECLIP_PUNCT=1` thêm dấu bằng `vibert-capu` rồi
+cắt như bản offline (`resegment.make_sentences`); không nạp được model thì tự quay về cách cũ.
+
+- Bật: trong `docker/.env` đặt `LIVECLIP_PUNCT=1` và `LIVECLIP_APP_TAG=20261221-punct`, chạy
+  `docker compose -f docker/compose.yml build api` (image thêm torch CPU, 3,6 GB), rồi `up -d` lại. Lần đầu tải model về
+  `data/.cache/huggingface`.
+- Tốc độ: 29 phút midora chạy hết 116 giây (không dấu câu: 58 giây), mỗi lần thêm dấu khoảng 0,4 giây, RAM đỉnh 2 GB.
+- Tách món bằng Gemini 3 Flash v2c, F1 biên món (thước của `llm/segment.py eval`):
+
+| Tập | Cắt câu | Món nhận ra | ±10 giây | ±15 giây | ±30 giây |
+|---|---|---|---|---|---|
+| Phát triển (26 cửa sổ, 1 lần gọi) | 18 giây (đang dùng) | 203/229 | 0,62 | 0,72 | 0,78 |
+| | có dấu câu | 198/229 | **0,71** | 0,73 | 0,79 |
+| Kiểm tra giữ riêng (9 cửa sổ, trung bình 3 lần gọi) | 18 giây (đang dùng) | 60,3/71 | 0,68 | 0,73 | 0,81 |
+| | có dấu câu | 61,3/71 | **0,73** | **0,76** | **0,86** |
+| | câu offline, cùng chữ Gipformer | 63,0/71 | 0,71 | 0,76 | 0,84 |
+
+Biên món sát hơn, về ngang câu offline; số món nhận ra không đổi rõ. Chênh lệch so với cắt 18 giây, khoảng 95%: ±10 giây
++0,03 đến +0,14 ở tập phát triển; ở tập kiểm tra ±30 giây −0,002 đến +0,097, nên mới là xu hướng.
+Các số trên gộp đoạn món ngắn hơn 30 giây vào món đang chạy.
+
+**Gộp 20 giây khi live (21/12):** luật gộp 30 giây xoá cả món Gemini đã tách đúng mà host chỉ nói 15–30 giây. Docker đặt
+`LIVECLIP_SEG_MIN_RUN=20` cho phòng live; đặt 30 để về như cũ. Chuỗi offline (`pipeline/run_session.py`) và dòng
+`model_registry` vẫn là 30, vì các số offline đã công bố đo ở mức đó.
+
+| Tập | Cắt câu | Món nhận ra, 30 → 20 giây | ±15 giây | ±30 giây |
+|---|---|---|---|---|
+| Phát triển | 18 giây | 203 → 205/229 | 0,72 → 0,73 | 0,78 → 0,78 |
+| | có dấu câu | 198 → 203/229 | 0,73 → 0,72 | 0,79 → 0,78 |
+| Kiểm tra giữ riêng (trung bình 3 lần gọi) | 18 giây | 60,3 → 63,7/71 | 0,73 → 0,74 | 0,81 → 0,80 |
+| | có dấu câu | 61,3 → 63,3/71 | 0,76 → 0,75 | 0,86 → 0,84 |
+
+Thêm được món, đổi lại có thêm vài đoạn cắt dư nên F1 ±30 giây giảm nhẹ.
+
+Phòng live thật `tt_cool.coolmate_20261221_0159` (15 phút): 170 câu, trung bình 5,2 giây, 2 câu dài từ 17 giây; câu ra
+trễ trung vị 16 giây (hai phòng cắt cũ 32–33 giây); 4 món, 14 clip xuất đủ. Chưa đo lại độ chính xác của pha và clip với
+câu cắt kiểu mới.
 
 ### Mở phòng từ trang web (28/11)
 

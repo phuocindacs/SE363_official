@@ -19,9 +19,11 @@ Params (conf overrides them):
   timeout_min  how long to wait for the room to finish after the replay (exports of ~90 clips take a while)
   push_drive   copy the report folder and the exported clips (data/stream/clips/<run stream id>/, mp4 + jpg) to
                gdrive:LiveClip/online/<run stream id>/ (clips under clips/); off by default so test runs stay local
+  push_video   with push_drive: also the full recording of a live room (21/12), merged into one video.mp4, with its
+               comments and pins, to gdrive:LiveClip/online/<run stream id>/raw/
 
 Tasks: check_services -> replay_session (skipped when replay is false) -> wait_and_report -> llm_cost_check ->
-push_report_to_drive (skipped unless push_drive). Output: data/stream/report/<run stream id>/ (bao_cao.html = the whole room in one page, bang.md, bang.csv,
+push_report_to_drive -> save_full_video (both skipped unless push_drive). Output: data/stream/report/<run stream id>/ (bao_cao.html = the whole room in one page, bang.md, bang.csv,
 clips.csv, llm_cost.txt, airflow_run.json); clips stay where the export worker writes them, data/stream/clips/<id>/.
 Rooms that end on their own (live link, video file from the web page, a replay started by hand) start this DAG by
 themselves: stream/airflow_trigger.py runs next to Airflow in the same container, reads the room's "end" event on
@@ -59,6 +61,7 @@ with DAG(
         "end": Param("", type="string", description="last second to replay, empty = end of the session"),
         "timeout_min": Param(90, type="integer", minimum=1),
         "push_drive": Param(False, type="boolean"),
+        "push_video": Param(True, type="boolean"),
     },
     tags=["liveclip", "online"],
 ) as dag:
@@ -140,4 +143,20 @@ with DAG(
         ),
     )
 
-    check_services >> replay_session >> wait_and_report >> llm_cost_check >> push_report_to_drive
+    # 21/12: the recorder writes 5-minute parts to data/raw/<room>/ during the live (clips are cut from them), so the
+    # whole video goes to Drive only after the room ended. Nothing is deleted on this machine.
+    save_full_video = BashOperator(
+        task_id="save_full_video",
+        retries=2,
+        bash_command=PRE + (
+            "{% if not (params.push_drive and params.push_video) %}"
+            'echo "push_drive/push_video=false: full video stays in data/raw/' + RUN_SID + '"; exit 99\n'
+            "{% endif %}"
+            'cp "${RCLONE_CONFIG:-/run/secrets/rclone.conf}" /tmp/rclone_video.conf; '
+            "export RCLONE_CONFIG=/tmp/rclone_video.conf\n"
+            '$LC_PY collect/save_video.py --stream-id "' + RUN_SID + '" '
+            '--remote "gdrive:LiveClip/online/' + RUN_SID + '/raw"\n'
+        ),
+    )
+
+    check_services >> replay_session >> wait_and_report >> llm_cost_check >> push_report_to_drive >> save_full_video

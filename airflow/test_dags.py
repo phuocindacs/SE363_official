@@ -169,7 +169,7 @@ def test_structure(dags: dict) -> None:
     assert set(dags) == {"online_session"}, set(dags)
     on = dags["online_session"]
     assert list(on.tasks) == ["check_services", "replay_session", "wait_and_report", "llm_cost_check",
-                              "push_report_to_drive"]
+                              "push_report_to_drive", "save_full_video"]
     names = list(on.tasks)
     for x, y in zip(names, names[1:]):
         assert on.tasks[x].downstream == [y], (x, on.tasks[x].downstream)
@@ -209,6 +209,11 @@ def test_online(dags: dict) -> None:
     assert 'rclone copy "data/stream/report/room_x" "gdrive:LiveClip/online/room_x"' in live["push_report_to_drive"]
     assert 'rclone copy "data/stream/clips/room_x" "gdrive:LiveClip/online/room_x/clips"' in live["push_report_to_drive"]
     assert "exit 99" not in live["push_report_to_drive"]
+    assert "exit 99" in default["save_full_video"].split("$LC_PY")[0]
+    assert "exit 99" not in live["save_full_video"] and ('--stream-id "room_x" --remote '
+                                                         '"gdrive:LiveClip/online/room_x/raw"') in live["save_full_video"]
+    off = render(dag, dag.tasks["save_full_video"], replay=False, stream_id="room_x", push_drive=True, push_video=False)
+    assert "exit 99" in off.split("$LC_PY")[0]
     assert json.loads(live["llm_cost_check"].split("<<'EOF'\n", 1)[1].split("\nEOF", 1)[0])["replay"] is False
     gip = render(dag, dag.tasks["replay_session"], text="gip", start="600", end="1800")
     assert gip.rstrip().endswith("--start 600 --end 1800"), gip

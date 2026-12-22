@@ -4,8 +4,9 @@ Opens ffmpeg on a live FLV/HLS URL (or local video file for offline testing) pip
 PCM (`-f s16le pipe:`), segments speech via streaming VAD (Silero VAD when cached/available,
 with energy-based RMS VAD fallback), transcribes each segment on CPU with Gipformer
 (`asr/thu_gipformer.recognizer`), buffers the last 60 seconds of words, splits into sentences
-(vibert-capu when available, pause/length fallback), finalizes sentences ending > 10s before
-the buffer tail, and publishes `live.sentences` (`asr="gipformer"`, `t = end`).
+(pause >= 1s or 18s long; with LIVECLIP_PUNCT=1, vibert-capu punctuation as in `asr/resegment.py`),
+finalizes sentences ending > 10s before the buffer tail, and publishes `live.sentences`
+(`asr="gipformer"`, `t = end`).
 
 Run:
     .venv/Scripts/python.exe stream/asr_worker.py --stream-id tt_demo_20261127_1200 --url <flv_or_mp4> --t0 <epoch>
@@ -18,6 +19,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,12 +33,14 @@ import common  # noqa: E402
 
 common.ensure_repo_paths()
 import frames  # noqa: E402
+import resegment  # noqa: E402
 from resegment import spread  # noqa: E402
 
 SR = 16000
 FRAME_MS = 32  # 512 samples @ 16kHz (matches Silero VAD frame size)
 FRAME_SAMPLES = int(SR * FRAME_MS / 1000)
 AUDIO_FILTER = "dynaudnorm=f=250:g=15:p=0.9:m=30"  # max gain x30 (~30 dB); "" = off (--audio-filter "")
+PUNCT_CTX = 12  # words already sent that the punctuation model still sees before the buffer
 
 
 class StreamingVAD:
@@ -115,9 +119,42 @@ class StreamingVAD:
         return (round(start_s, 3), round(end_s, 3), audio)
 
 
+def punct_enabled() -> bool:
+    return os.environ.get("LIVECLIP_PUNCT", "").strip().lower() in ("1", "true", "on")
+
+
+def load_punctuator(threads: int = 2) -> Callable[[list[str]], list[str]]:
+    """vibert-capu on CPU: words -> the mark after each word. Loads in the background so a live room does not lose its
+    first seconds; the first call waits for it. A load error is raised by that call (SentenceBuffer then falls back)."""
+    err: list[BaseException] = []
+
+    def load() -> None:
+        try:
+            import torch
+            torch.set_num_threads(threads)
+            resegment.load_punct(resegment.PUNCT_MODEL, "cpu")
+        except BaseException as ex:  # noqa: BLE001
+            err.append(ex)
+
+    th = threading.Thread(target=load, daemon=True)
+    th.start()
+
+    def mark(words: list[str]) -> list[str]:
+        th.join()
+        if err:
+            raise RuntimeError(f"cannot load {resegment.PUNCT_MODEL}: {err[0]}") from err[0]
+        return resegment.punctuate(words, resegment.PUNCT_MODEL, "cpu")
+
+    return mark
+
+
 @dataclass
 class SentenceBuffer:
-    """Rolling 60-second word buffer that commits sentences ending > 10s before buffer tail."""
+    """Rolling 60-second word buffer that commits sentences ending > 10s before buffer tail.
+
+    Gipformer writes no punctuation, so a host who talks without 1s pauses was cut every `max_sent_s` in the middle of
+    sentences (midora 21/12: 95 of 98 sentences). `punct` (load_punctuator) adds the marks and the cut is then the
+    offline one, `resegment.make_sentences`."""
     stream_id: str
     window_s: float = 60.0
     commit_lag_s: float = 10.0
@@ -126,6 +163,8 @@ class SentenceBuffer:
     words: list[dict[str, Any]] = field(default_factory=list)
     utt_seq: int = 0
     msg_seq: int = 0
+    punct: Callable[[list[str]], list[str]] | None = None
+    ctx: list[str] = field(default_factory=list)
 
     def add_vad_text(self, start_s: float, end_s: float, text: str) -> None:
         text = " ".join((text or "").lower().split())
@@ -164,21 +203,39 @@ class SentenceBuffer:
             sents.append(cur)
         return sents
 
+    def _groups(self) -> list[tuple[list[dict[str, Any]], str]]:
+        """(words, text) of every sentence in the buffer, the last one possibly unfinished."""
+        if self.punct is not None:
+            try:
+                marks = self.punct(self.ctx + [w["w"] for w in self.words])[len(self.ctx):]
+                out, i = [], 0
+                for s in resegment.make_sentences(self.words, marks):
+                    n = len(s["text"].split())  # one token per word: marks are glued to the word
+                    out.append((self.words[i:i + n], s["text"]))
+                    i += n
+                if i != len(self.words):
+                    raise ValueError(f"{i} words in sentences, {len(self.words)} in buffer")
+                return out
+            except Exception as ex:  # noqa: BLE001
+                print(f"[asr_worker] punctuation off, cutting by pause/length: {ex}", flush=True)
+                self.punct = None
+        return [(g, " ".join(w["w"] for w in g).strip()) for g in self._split_words(self.words)]
+
     def commit(self, flush_all: bool = False) -> list[dict[str, Any]]:
         """Commit completed sentences ending at least `commit_lag_s` before latest word (or all if flush_all)."""
         if not self.words:
             return []
         tail_t = self.words[-1]["end"]
-        groups = self._split_words(self.words)
+        groups = self._groups()
         emitted: list[dict[str, Any]] = []
         kept_words: list[dict[str, Any]] = []
-        for idx, grp in enumerate(groups):
+        for idx, (grp, txt) in enumerate(groups):
             g_end = grp[-1]["end"]
             is_last = idx == len(groups) - 1
             if flush_all or (not is_last and (tail_t - g_end) >= self.commit_lag_s):
                 self.utt_seq += 1
                 self.msg_seq += 1
-                txt = " ".join(w["w"] for w in grp).strip()
+                self.ctx = (self.ctx + [w["w"] for w in grp])[-PUNCT_CTX:]
                 if txt:
                     emitted.append(common.make_envelope(self.stream_id, g_end, self.msg_seq, {
                         "utt_id": f"s{self.utt_seq:04d}",
@@ -223,10 +280,12 @@ def run_worker(args, send_fn: Callable[[str, str, dict], None] | None = None, re
     from thu_gipformer import recognizer  # noqa: E402
 
     ffmpeg = frames.find_ffmpeg()
+    use_punct = getattr(args, "punct", None)
+    punct = load_punctuator() if (punct_enabled() if use_punct is None else use_punct) else None
     if rec is None:
         rec = recognizer(args.version, args.quant, args.threads, args.method)
     vad = StreamingVAD()
-    buf = SentenceBuffer(stream_id=args.stream_id)
+    buf = SentenceBuffer(stream_id=args.stream_id, punct=punct)
     emitted_all: list[dict[str, Any]] = []
     # 2/12: asr_launcher restarts a worker whose stream connection dropped while the room is still live; the new
     # worker must go on from the last sentence number, or its s0001... would overwrite the room's first sentences
@@ -326,6 +385,9 @@ def main() -> None:
     ap.add_argument("--seq-file", default=None,
                     help="JSON with the last sentence/message numbers of this room; read at start, written as "
                          "sentences go out (asr_launcher passes it so a restarted worker goes on numbering)")
+    ap.add_argument("--punct", action=argparse.BooleanOptionalAction, default=None,
+                    help="add punctuation (vibert-capu, needs torch + transformers) before cutting sentences "
+                         "(default: LIVECLIP_PUNCT)")
     args = ap.parse_args()
     msgs = run_worker(args)
     if args.dry_run:
