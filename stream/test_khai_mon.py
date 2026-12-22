@@ -176,6 +176,10 @@ def test_itemize_provider_follows_card():
             os.environ["LIVECLIP_ITEMIZE_PROVIDER"], os.environ["LIVECLIP_CARD_PROVIDER"] = item, card_p
             got = importlib.reload(common).DEFAULT_REGISTRY[("prompt", "itemize")]["params"]["provider"]
             check(got == want, (item, card_p, got))
+            # 23/12: a new database has a row that says "kaggle"; the account must still follow the env
+            row = {"params": {"provider": "kaggle", "model": "m"}}
+            got = common._apply_env("prompt", "itemize", row)["params"]["provider"]
+            check(got == want, ("registry row", item, card_p, got))
     finally:
         for k, v in keep.items():
             os.environ.pop(k, None)
