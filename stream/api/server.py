@@ -24,6 +24,7 @@ import asyncio
 import json
 import os
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -335,9 +336,29 @@ async def api_choice(c: Choice) -> dict:
 
 # ---------- opening and stopping rooms from the page (stream/api/manager.py) ----------
 
+def _end_orphan_rooms() -> None:
+    try:
+        rows = q("""SELECT s.stream_id, s.shop, s.channel, s.source, s.speed,
+                           (SELECT COALESCE(MAX("end"), 0) FROM sentences x WHERE x.stream_id = s.stream_id) AS t
+                    FROM sessions s WHERE s.status = 'running'""")
+        if not rows:
+            return
+        import replay
+        send, close = replay.make_kafka_sender(manager.BOOTSTRAP)
+        try:
+            ended = manager.end_orphan_rooms(rows, send)
+        finally:
+            close()
+        if ended:
+            print(f"[api] ended rooms left running by the last restart: {', '.join(ended)}", flush=True)
+    except Exception as ex:  # noqa: BLE001 - the page must still come up without Kafka or Postgres
+        print(f"[api] could not end orphan rooms: {ex}", flush=True)
+
+
 @app.on_event("startup")
 def _start_launcher() -> None:
     manager.ensure_launcher()
+    threading.Thread(target=_end_orphan_rooms, daemon=True).start()
 
 
 class LiveReq(BaseModel):

@@ -320,8 +320,10 @@ def run_spark(args) -> None:
         if not pending:
             return []
         models, _ = get_models(args.phobert_run or None, threads=args.threads)
+        t_infer = time.time()
         probs_list = phase.predict_rows(models, [d["_row"] for d in pending], batch_size=MAX_BATCH)
         done = time.time()
+        print(f"[J1] phase inference: {len(pending)} sentences in {done - t_infer:.1f}s", flush=True)
         out = []
         for d, probs in zip(pending, probs_list):
             m = {k: v for k, v in d.items() if not k.startswith("_")}
