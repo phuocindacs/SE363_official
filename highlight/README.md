@@ -128,9 +128,20 @@ bảng cho shop.
 ## Mặc định 3 nhóm (24/11, Daniel chốt)
 
 Từ 24/11 hệ thống dùng pha 3 nhóm (BAN / GIA_CHOT / KHAC): `chon_hl.py` và `pipeline/run_session.py` mặc định
-`--groups 3` (trọng số `weights_g3.json`, PhoBERT lần `20261124_0252`, không có `weak_hl`). Lý do: macro-F1 3 nhóm 0,78
-so với 7 pha 0,61 dễ bảo vệ hơn khi vấn đáp, highlight ngang nhau (bảng dưới), còn phần lý do chi tiết theo pha không
-cần nữa vì clip được chấm theo xếp hạng top 3 và thang điểm `thang_diem_clip_v1.md`.
+`--groups 3` (trọng số `weights_g3.json`, PhoBERT lần `20261124_0252`, không có `weak_hl`).
+
+Vì sao 3 nhóm:
+
+- **Đủ cho việc shop cần:** cắt clip, xem món nào đã báo giá và lúc nào nói ngoài lề, tô màu lời host trên trang. Cả ba
+  chỉ cần biết host đang giới thiệu món, đang chốt giá hay đang nói chuyện khác.
+- **Clip gần như không đổi:** Hit@0.5 trên món nhãn đều 63% với 7 pha và 3 nhóm; trên món máy tách chênh vài điểm,
+  trong mức nhiễu (bảng ở mục "Nhánh ba-lop").
+- **Nhãn pha hiện cho shop ít sai hơn:** macro-F1 0,78 so với 0,61 của 7 pha. Phần lớn chênh lệch là do bài ít lớp hơn,
+  không phải do model giỏi hơn.
+- **Không phụ thuộc pha hiếm:** DEMO chỉ có ở một số shop (số theo shop ở `model/README.md`).
+
+Cái mất: pha không còn tách riêng đoạn thử món và đoạn nêu công dụng. Bù lại, lượt LLM chấm clip chỉ ra câu host thử món
+và câu nêu công dụng làm bằng chứng (`cham_clip.py`, prompt `clip_j2`).
 
 Các bảng trước mục này chạy 7 pha: muốn ra lại thì thêm `--groups 7` (vd `eval --side test --groups 7` → `eval_test.md`;
 mặc định giờ ghi `eval_test_g3.md`; `topk`, `loss`, `viewers`, `viewgate` cũng thêm `_g3` vào tên file).

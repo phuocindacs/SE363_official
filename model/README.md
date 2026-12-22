@@ -287,10 +287,13 @@ trên logit PhoBERT ctx2 và VLM, khớp trên dev):
   model ngôn ngữ lớn hơn PhoBERT đọc lời host: cần thêm biến thể chỉ chữ (cùng Qwen3-VL, không khung) để biết.
 - **Sau khi có `text`:** `imgtext` − `text` = +0,04 nhưng hai seed cùng biến thể đã lệch nhau 0,06, nên **hình đóng góp
   rất ít hoặc chưa đo được**. Phần hơn chủ yếu đến từ việc ghép thêm một model đọc chữ thứ hai (Qwen) với PhoBERT.
-  Nếu dùng: ghép PhoBERT + Qwen3-VL `text` (rẻ hơn, không cần khung hình). Nút thắt thật là ít câu DEMO train (213, nửa
-  là cocoon) chứ không phải lệch lớp (đã lấy mẫu lại + chọn ngưỡng trên dev); hướng tiếp: đào DEMO ở phần chưa gán của
-  các phiên train (xếp hạng bằng PhoBERT + Qwen, người bấm Có/Không), thêm bản chữ Gipformer làm dữ liệu tăng cường.
-  ugreen 8 câu DEMO cả ba đều 0. Chạy thật tốn 2 lần gọi VLM 2B mỗi câu (2 seed), nặng hơn PhoBERT nhiều.
+  Nếu dùng: ghép PhoBERT + Qwen3-VL `text` (rẻ hơn, không cần khung hình). Nút thắt là ít câu DEMO train (213, nửa
+  là cocoon) chứ không phải lệch lớp (đã lấy mẫu lại + chọn ngưỡng trên dev). ugreen 8 câu DEMO cả ba đều 0.
+  Chạy thật tốn 2 lần gọi VLM 2B mỗi câu (2 seed), nặng hơn PhoBERT nhiều.
+- **Quyết định: không gom thêm DEMO ở bản này.** DEMO tùy cách bán của từng shop: 5 trên 17 shop không có câu nào
+  (concung, sunhouse, vinamilk, babibo, bibomart), còn yody và cocoon chiếm 230/467 câu. Gom thêm từ các shop hay demo sẽ
+  làm train lệch về thời trang và mỹ phẩm. Hệ thống dùng 3 nhóm pha nên DEMO nằm trong BAN, và highlight gần như không đổi khi
+  gộp (`highlight/README.md`). Nếu sau này cần lại pha DEMO riêng thì phải gán thêm câu DEMO ở nhiều shop khác nhau.
 
 ## PhoBERT 3 nhóm (24/11, nhánh ba-lop)
 
