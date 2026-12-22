@@ -116,13 +116,14 @@ class Room(v2_loop.RoomClock):
         self.before[topic] = (end, text)
         if self.keep_unread and (topic == common.TOPIC_WORDS or self.before[common.TOPIC_WORDS][0] < 0):
             self.unread.append({"start": start, "end": end, "text": text, "utt_id": msg.get("utt_id"),
-                                "ts_wall": msg.get("ts_wall")})             # sentences only when there is no live.words
+                                "ts_wall": msg.get("ts_wall"),              # sentences only when there is no live.words
+                                "fast": topic == common.TOPIC_WORDS})
         hits = dict(self.words.search(text, near, self.stream_id))
         if topic == common.TOPIC_SENTENCES:
             self.settle(hits, msg, start, end)
         for group, hit in hits.items():
             self.raise_(group, hit, {"start": start, "end": end, "text": text, "utt_id": msg.get("utt_id"),
-                                     "ts_wall": msg.get("ts_wall")}, "tu_dien")
+                                     "ts_wall": msg.get("ts_wall"), "fast": topic == common.TOPIC_WORDS}, "tu_dien")
 
     def raise_(self, group: str, hit: str, line: dict[str, Any], by: str) -> None:
         old = self.raised.get(group)
@@ -134,7 +135,7 @@ class Room(v2_loop.RoomClock):
             self.last[group] = line["end"]
             f = self.raised[group] = {**line, "group": group, "hit": hit, "by": by, "cancel": False}
             self.found.append(f)
-            if not line["utt_id"]:
+            if line["fast"]:
                 self.early.append(f)
 
     def again(self, f: dict[str, Any]) -> None:

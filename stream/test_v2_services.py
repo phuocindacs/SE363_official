@@ -287,6 +287,9 @@ def test_speech() -> None:
     f(S, 400.0, 12.0, start=395.0, end=400.0, text="trị nám nữa, add da lô em", utt_id="s3")
     assert sorted((x["evidence"]["group"], x["state"]) for x in f.room.due(W + 412)) == [
         ("dieu_huong", "xac_nhan"), ("nhu_thuoc", "nghi_ngo")]
+    f(S, 800.0, start=795.0, end=800.0, text="kem trị mụn")
+    f(S, 801.0, start=799.0, end=801.0, text="chào cả nhà")
+    assert [x["state"] for x in f.room.due(W + 802)] == ["nghi_ngo"], "only an early segment can be cancelled"
 
     f = Feed(sm.Room)                                                   # raised from the segment, before the sentence
     f(E, 10.0, 0.5, start=8.0, end=10.0, text="trị mụn dứt điểm")

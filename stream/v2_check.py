@@ -8,6 +8,7 @@ found much more often than the second.
     python stream/v2_check.py questions       # `cau_hoi` alerts per hour, with examples
     python stream/v2_check.py coach           # reminders per hour, by rule
     python stream/v2_check.py words           # `tu_cam` alerts per hour, every sentence listed, to read by eye
+    python stream/v2_check.py drops           # viewer drops: today's rule against CUSUM, the next minutes are the truth
 
 Only part of most rooms has a transcript, so both the alerts and the hours are counted inside those parts only.
 
@@ -16,8 +17,11 @@ Shops of the phase test set are left out unless --test-shops, so that thresholds
 from __future__ import annotations
 
 import argparse
+import bisect
 import collections
 import json
+import math
+import statistics
 import sys
 from pathlib import Path
 
@@ -168,10 +172,93 @@ def words(dirs: list[Path]) -> None:
             print(f"      {name[3:20]} {a['t']:6.0f}s | {a['evidence']['match']} | {a['evidence']['text'][:150]}")
 
 
+def drops(dirs: list[Path]) -> None:
+    """A drop is real when the median of the 3 minutes after a moment is 30% or more under the median of the 4 minutes
+    before it. An alert is right when viewers are still 25% down in the 3 minutes after it; a drop is caught by an alert
+    between 1 minute before and 3 minutes after it. No label needed: rooms without a
+    transcript count too (`dirs` only says which shops)."""
+    lc = live_coach
+
+    def med(ts, vs, a: float, b: float):
+        x = vs[bisect.bisect_right(ts, a):bisect.bisect_right(ts, b)]
+        return statistics.median(x) if len(x) >= 3 else None
+
+    def times(ts):
+        t = ts[0] + 240
+        while t < ts[-1] - 180:
+            yield t
+            t += 5
+
+    def real(ts, vs):
+        out, cur = [], None
+        for t in times(ts):
+            b, a = med(ts, vs, t - 240, t), med(ts, vs, t, t + 180)
+            if b and a is not None and b >= lc.MIN_VIEWERS and a <= 0.7 * b:
+                if cur is None or t - cur[2] > 60:
+                    out.append(cur)
+                    cur = (a / b, t, t)
+                else:
+                    cur = (*min(cur[:2], (a / b, t)), t)
+        return [c[1] for c in [*out, cur] if c]
+
+    def rule(ts, vs):
+        out, last = [], float("-inf")
+        for t in times(ts):
+            b, a = med(ts, vs, t - lc.BASE_FROM_S, t - lc.BASE_TO_S), med(ts, vs, t - lc.NOW_S, t)
+            if b and a is not None and b >= lc.MIN_VIEWERS and a <= (1 - lc.DROP) * b and t - last >= lc.XEM_COOLDOWN_S:
+                out.append(t)
+                last = t
+        return out
+
+    def cusum(ts, vs, k: float = 0.2, h: float = 1.5):
+        """Sum of how far log(viewers) is under its slow mean, beyond k; the best k, h of a small grid (22/12)."""
+        out, last, m, g, p = [], float("-inf"), None, 0.0, 0.0
+        for t, x in zip(ts, vs):
+            y, dt, p = math.log(max(x, 1)), t - p, t
+            if m is None or dt > 120:
+                m, g = y, 0.0
+                continue
+            g = max(0.0, g + (m - y - k) * dt / 10)
+            if g == 0:
+                m += (y - m) * (1 - math.exp(-dt / 120))
+            if g > h and ts[0] + 240 <= t < ts[-1] - 180:
+                if math.exp(m) >= lc.MIN_VIEWERS and t - last >= lc.XEM_COOLDOWN_S:
+                    out.append(t)
+                    last = t
+                m, g = y, 0.0
+        return out
+
+    test, rooms_, hours = any(s in d.name for d in dirs for s in TEST_SHOPS), [], 0.0
+    for f in sorted(common.RAW_DIR.glob("*/viewers.jsonl")):
+        if any(s in f.parent.name for s in TEST_SHOPS) != test:
+            continue
+        rows = sorted((float(d["t"]), int(d["viewers"])) for d in map(json.loads, filter(str.strip, f.open(encoding="utf-8")))
+                      if d.get("t") is not None and d["t"] >= 0 and d.get("viewers") is not None)
+        if len(rows) > 40 and rows[-1][0] - rows[0][0] > 600:
+            rooms_.append(([t for t, _ in rows], [v for _, v in rows]))
+            hours += (rows[-1][0] - rows[0][0]) / 3600
+    truth = [real(*x) for x in rooms_]
+    print(f"{len(rooms_)} rooms, {hours:.0f} h, {sum(map(len, truth))} real drops")
+    for name, fn in (("rule in live_coach", rule), ("CUSUM", cusum)):
+        n = right = caught = 0
+        late: list[float] = []
+        for (ts, vs), tr in zip(rooms_, truth):
+            al = fn(ts, vs)
+            n += len(al)
+            right += sum((b := med(ts, vs, a - 300, a - 60)) is not None and (x := med(ts, vs, a, a + 180)) is not None
+                         and x <= 0.75 * b for a in al)
+            for q in tr:
+                near = [a - q for a in al if -60 <= a - q <= 180]
+                caught += bool(near)
+                late += [min(near)] if near else []
+        print(f"  {name}: {n} alerts ({n / hours:.1f} per hour), {right} right, {caught} drops caught, "
+              f"{statistics.median(late):.0f} s after the drop (median)")
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["answers", "questions", "coach", "words"])
+    ap.add_argument("what", choices=["answers", "questions", "coach", "words", "drops"])
     ap.add_argument("--test-shops", action="store_true", help="only the shops of the phase test set")
     args = ap.parse_args()
     globals()[args.what](rooms(args.test_shops))

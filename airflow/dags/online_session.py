@@ -101,6 +101,10 @@ with DAG(
             "--timeout {{ params.timeout_min * 60 }}\n"
             # 9/12: the whole room in one printable page for the shop (clips linked on this machine until pushed)
             '$LC_PY stream/report_html.py --stream-id "' + RUN_SID + '" --out "' + REPORT + '/bao_cao.html"\n'
+            # 22/12 (v2): what to try next time; extra, so a failure here must not lose the report
+            "set +e\n"
+            '$LC_PY stream/insight.py --stream-id "' + RUN_SID + '" --pg-dsn "$POSTGRES_DSN" --out "' + REPORT + '"\n'
+            '[ $? -eq 0 ] || echo "insight.py failed, the report above is complete"\n'
         ),
     )
 
