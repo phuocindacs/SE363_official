@@ -111,6 +111,7 @@ async function applySnapshot(snap, fresh) {
   setProducts(snap.products);
   if (fresh) addComments(snap.comments, false);
   setStats(snap.stats); setHealth(snap.health);
+  setAlerts(snap.alerts, true); if ((snap.timeline || []).length) showAlertsTab(true);
 }
 
 async function openRoom(sid) {
@@ -118,6 +119,7 @@ async function openRoom(sid) {
   clearInterval(S.watch);
   Object.assign(S, { cmtSeq: 0, room: sid, lines: new Map(), products: [], sel: new Map(), follow: true, nComments: 0, lastT: 0, hadError: false });
   $("#lines").innerHTML = ""; $("#products").innerHTML = ""; $("#comments").innerHTML = "";
+  resetAlerts(); if ($("#tab-alerts").getAttribute("aria-selected") === "true") selectTab("lines");
   setBanner("");
   let snap;
   try { snap = await api(`/api/rooms/${encodeURIComponent(sid)}/snapshot`); }
@@ -139,6 +141,8 @@ function connect(sid) {
   es.addEventListener("stats", ok(setStats));
   es.addEventListener("health", ok(setHealth));
   es.addEventListener("session", ok(onSession));
+  es.addEventListener("alerts", ok((d) => setAlerts(d, false)));
+  es.addEventListener("timeline", ok(() => showAlertsTab(true)));
   watchStream(sid);
   es.onopen = async () => {
     if (!S.hadError) return;
@@ -300,12 +304,12 @@ function scrollToLine(t) {
 
 // ---------- cột phải: lời host, comment, hệ thống ----------
 function selectTab(name) {
-  for (const n of ["lines", "comments", "health"]) {
+  for (const n of ["lines", "comments", "alerts", "health"]) {
     $("#tab-" + n).setAttribute("aria-selected", String(n === name));
     $("#pane-" + n).hidden = n !== name;
   }
 }
-for (const n of ["lines", "comments", "health"]) $("#tab-" + n).addEventListener("click", () => selectTab(n));
+for (const n of ["lines", "comments", "alerts", "health"]) $("#tab-" + n).addEventListener("click", () => selectTab(n));
 
 function lineHtml(l) {
   const ph = phaseOf(l);

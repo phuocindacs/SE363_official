@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>LiveClip</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 24'%3E%3Crect width='32' height='24' rx='6' fill='%23e50914'/%3E%3Cpath d='M13 7l8 5-8 5z' fill='%23fff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/style.css?v=20">
+  <link rel="stylesheet" href="/static/style.css?v=21">
 </head>
 <body class="empty">
   <a class="skip" href="#products-sec">Đến danh sách món và clip</a>
@@ -125,6 +125,7 @@
       <div class="side-tabs" role="tablist" aria-label="Chọn nội dung">
         <button role="tab" id="tab-lines" aria-controls="pane-lines" aria-selected="true">Lời host</button>
         <button role="tab" id="tab-comments" aria-controls="pane-comments" aria-selected="false">Comment <span class="count" id="c-count-badge"></span></button>
+        <button role="tab" id="tab-alerts" aria-controls="pane-alerts" aria-selected="false" hidden>Cảnh báo <span class="count" id="a-count-badge"></span></button>
         <button role="tab" id="tab-health" aria-controls="pane-health" aria-selected="false">Hệ thống</button>
       </div>
       <div class="pane" id="pane-lines" role="tabpanel" aria-labelledby="tab-lines">
@@ -137,6 +138,10 @@
       <div class="pane" id="pane-comments" role="tabpanel" aria-labelledby="tab-comments" hidden>
         <p class="note pad" id="c-count">Chưa có comment</p>
         <ol id="comments" class="comments"></ol>
+      </div>
+      <div class="pane" id="pane-alerts" role="tabpanel" aria-labelledby="tab-alerts" hidden>
+        <p class="note pad" id="a-note"></p>
+        <ol id="alerts" class="alerts"></ol>
       </div>
       <div class="pane" id="pane-health" role="tabpanel" aria-labelledby="tab-health" hidden>
         <p class="note pad">Tình trạng xử lý của buổi live này. Chỉ cần xem khi có gì đó chậm.</p>
@@ -214,6 +219,7 @@
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
   <script src="/static/vendor/hls.min.js"></script>
-  <script src="/static/app.js?v=20"></script>
+  <script src="/static/alerts.js?v=21"></script>
+  <script src="/static/app.js?v=21"></script>
 </body>
 </html>

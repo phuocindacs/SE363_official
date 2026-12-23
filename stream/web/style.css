@@ -166,6 +166,21 @@ body.empty .watch { grid-template-columns: minmax(0, 880px); justify-content: ce
 .comments time { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; padding-top: 1px; }
 .comments li.fresh span { animation: fresh 1.4s ease-out; }
 @keyframes fresh { from { background: #fff3bf; } }
+/* cảnh báo v2 */
+.alerts { overflow-y: auto; flex: 1; min-height: 0; padding: 4px 16px 40px; }
+.alert { padding: 12px 0 12px 12px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--khac); margin-top: 8px; display: grid; gap: 4px; font-size: 13.5px; }
+.alert[data-level="1"] { border-left-color: var(--heat); } .alert[data-level="2"] { border-left-color: var(--warn); }
+.alert.done { opacity: .6; }
+.al-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.al-tag { font-weight: 700; color: var(--ink-2); }
+.alert[data-level="1"] .al-tag { color: var(--heat); } .alert[data-level="2"] .al-tag { color: var(--warn); }
+.al-state { color: var(--ink-2); margin-left: auto; }
+.al-title { font-weight: 600; overflow-wrap: anywhere; } .al-say { color: var(--ink-2); overflow-wrap: anywhere; }
+.al-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.al-acts button { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface); font-size: 12.5px; font-weight: 500; }
+.al-acts button:hover { background: var(--surface-2); }
+.al-acts button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+
 .health { padding: 4px 16px 16px; display: grid; gap: 0; }
 .health li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 13px; }
 .health b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }

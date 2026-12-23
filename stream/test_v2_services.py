@@ -361,20 +361,20 @@ def test_speech_llm() -> None:
     svc.rooms.add(common.TOPIC_SESSIONS, {"stream_id": "r", "t": 0.0, "event": "start", "speed": 1.0}, W)
     say(10.0, "em lên áo này cho mọi người coi nha")
     tick(11.0)
-    assert not gate.asked, "waits until there are 15 s of speech"
+    assert not gate.asked, "waits until there are READ_S of speech"
     say(20.0, "ai comment số chín năm lần em cho cái ví")
     gate.reply = "```json\n" + json.dumps({"loi": [
         {"cau": 2, "nhom": "qua_tuong_tac", "trich": "comment số chín năm lần em cho cái ví"},
         {"cau": 1, "nhom": "nhu_thuoc", "trich": "câu này host không hề nói"}, {"cau": 9, "nhom": "gia", "trich": "áo"},
         {"cau": 1, "nhom": "khong_co", "trich": "áo này"}, {"cau": "x"}]}, ensure_ascii=False) + "\n```"
-    said = tick(21.0)
+    said = tick(36.0)
     assert gate.asked == [("speech", "r", "1. em lên áo này cho mọi người coi nha\n2. ai comment số chín năm lần em cho cái ví")]
     a, = sent
     assert (a["evidence"]["group"], a["state"], a["evidence"]["by"]) == ("qua_tuong_tac", "nghi_ngo", "llm")
     assert "4 LLM findings dropped" in said, said
     sent.clear()
     say(22.0, "áo này em lên áo này cho mọi người coi nha ai comment số chín năm lần em cho cái ví", S, utt_id="s1")
-    tick(23.0)
+    tick(38.0)
     assert [(x["alert_id"], x["evidence"]["utt_id"], x["state"]) for x in sent] == [(a["alert_id"], "s1", "nghi_ngo")], (
         "the full sentence gives its number; the dictionary does not cancel what the LLM found")
     sent.clear()
@@ -383,14 +383,14 @@ def test_speech_llm() -> None:
     say(60.0, "kem này trị mụn nha")
     svc.flush(conn, W + 60)
     assert [x["state"] for x in sent] == ["nghi_ngo"], "the dictionary does not wait for the LLM"
-    tick(72.0)
+    tick(87.0)
     assert (sent[-1]["state"], sent[-1]["evidence"]["by"], sent[-1]["alert_id"]) == ("xac_nhan", "ca_hai", sent[0]["alert_id"])
     sent.clear()
 
     # seen on a real room (22/12): "go outside and fetch one" is not "buy outside TikTok", and only the LLM thought so
     gate.reply = json.dumps({"loi": [{"cau": 1, "nhom": "dieu_huong", "trich": "đi ra ngoài lấy cho anh"}]})
     say(200.0, "trứng đi ra ngoài lấy cho anh một con hàng")
-    tick(216.0)
+    tick(231.0)
     assert [x["state"] for x in sent] == ["nghi_ngo"], "the LLM alone never confirms, even in a clear group"
     sent.clear()
 
@@ -400,19 +400,19 @@ def test_speech_llm() -> None:
     say(1000.0, "mẫu này là dép lào quai ngang")
     svc.flush(conn, W + 1000)
     assert look() == [("nghi_ngo", 2, 2, "tu_dien")]
-    tick(1016.0)
+    tick(1027.0)
     say(1001.0, "mẫu này là dép lào quai ngang đi êm chân", S, utt_id="s9")
-    tick(1017.0)
+    tick(1028.0)
     assert {x[0] for x in look()[1:]} == {"huy"}, look()
     sent.clear()
     gate.reply = json.dumps({"loi": [{"cau": 1, "nhom": "dieu_huong", "muc": 2, "trich": "qua dép lào nhắn em"}]})
     say(1100.0, "cần tư vấn thì qua dép lào nhắn em")
-    tick(1116.0)
+    tick(1131.0)
     assert look()[-1] == ("xac_nhan", 2, 2, "ca_hai") and sent[-1]["evidence"]["match"] == "dép lào", look()
     sent.clear()
     gate.reply = json.dumps({"loi": [{"cau": 1, "nhom": "dieu_huong", "muc": 3, "trich": "chỗ có chữ z"}]})
     say(1500.0, "mấy chị qua chỗ có chữ z nha")
-    tick(1516.0)
+    tick(1531.0)
     assert look() == [("nghi_ngo", 1, 3, "llm")], look()
     sent.clear()
 
@@ -424,12 +424,12 @@ def test_speech_llm() -> None:
     assert look() == [("xac_nhan", 3, 1, "tu_dien")] and "đã bị phạt" in sent[0]["evidence"]["risk"], look()
     assert sm.shop_of("tt_a.b_20261201_0800_p2") == sm.shop_of("tt_a.b_20261202_0900") == "tt_a.b"
     sent.clear()
-    tick(1916.0)
+    tick(1931.0)
     sent.clear()
 
     gate.reply, n = RuntimeError("proxy down"), len(gate.asked)
     say(2400.0, "trị nám nha")
-    said = tick(2416.0)
+    said = tick(2431.0)
     assert "LLM failed" in said and [x["evidence"]["by"] for x in sent] == ["tu_dien"], (said, sent)
     say(2700.0, "chào cả nhà")
     svc.rooms.add(V, {"stream_id": "r", "t": 2900.0, "viewers": 5}, W + 2900)

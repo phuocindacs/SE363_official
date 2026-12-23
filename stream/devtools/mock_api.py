@@ -24,8 +24,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "stream" / "api"))
+sys.path[:0] = [str(ROOT / "stream" / "api"), str(ROOT / "stream")]
+import alerts  # noqa: E402
+import common  # noqa: E402
 import guard  # noqa: E402
+import speech_moderator  # noqa: E402
 
 WEB = ROOT / "stream" / "web"
 MEDIA = Path(tempfile.gettempdir()) / "liveclip_mock_media"
@@ -35,19 +38,19 @@ T0 = time.time()
 
 SCRIPT = [
     ("KHAC", "Chào cả nhà, tối nay shop live sớm hơn mọi khi nha."),
-    ("KHAC", "Ai mới vào thả tim giúp em một cái."),
+    ("KHAC", "Ai mới vào thả tim giúp em một cái, cần gấp thì nhắn Zalo cho shop nha."),
     ("BAN", "Món đầu tiên là bàn chải điện sóng âm của hãng Oral Pro, có năm chế độ."),
     ("BAN", "Pin dùng được ba mươi ngày, sạc một lần bằng cổng type C."),
     ("BAN", "Lông bàn chải mềm, không làm tổn thương nướu."),
     ("GIA_CHOT", "Giá ngoài là chín trăm chín chín nghìn, tối nay live chỉ còn năm trăm chín chín nghìn."),
     ("GIA_CHOT", "Chốt nhanh nha cả nhà, ghim giỏ số một."),
-    ("KHAC", "Bạn Hoa hỏi có màu hồng không, có nha em."),
+    ("KHAC", "Bạn Hoa hỏi màu hồng, có nha em, muốn xem thêm thì tìm em ở chỗ có chữ z."),
     ("BAN", "Món thứ hai là máy hút bụi cầm tay Dream Mini, lực hút mười lăm nghìn pascal."),
     ("BAN", "Máy nhẹ một cân hai, hút được cả bụi trên ghế sofa."),
     ("BAN", "Dùng liên tục bốn mươi lăm phút mỗi lần sạc."),
     ("GIA_CHOT", "Giá hôm nay một triệu bốn, có thêm đầu hút khe tặng kèm."),
     ("GIA_CHOT", "Còn ít hàng thôi, chốt đơn ngay nhé."),
-    ("KHAC", "Đợi em một chút, em lấy hộp máy cho mọi người xem."),
+    ("KHAC", "Đợi em lấy hộp máy, ai cần tư vấn kỹ thì qua dép lào nhắn em."),
     ("BAN", "Món thứ ba là nồi chiên không dầu sáu lít, có bảng điều khiển cảm ứng."),
     ("BAN", "Nấu được gà nguyên con, ít dầu mỡ, dễ vệ sinh."),
     ("GIA_CHOT", "Giá một triệu hai, live giảm còn chín trăm chín chín nghìn."),
@@ -162,6 +165,36 @@ def health() -> dict:
             "export": {"done": 4, "total": 4, "failed": 0}, "server_time": time.time()}
 
 
+VERDICTS: dict[tuple[str, str], str] = {}
+
+
+def alert_rows(sid: str) -> list[dict]:
+    """Từ cấm: chạy từ điển thật trên lời host ở trên; câu nói vòng thì đưa vào như LLM tìm ra. Hai loại kia viết tay."""
+    room, out, said = speech_moderator.Room(sid), {}, sentences(sid)
+    room.add(common.TOPIC_SESSIONS, {"stream_id": sid, "event": "start", "speed": 1.0, "t": 0.0}, 0.0)
+    for s in said:
+        room.add(common.TOPIC_SENTENCES, {**s, "stream_id": sid, "t": s["end"], "ts_wall": T0 + s["end"]}, s["end"])
+        if "chỗ có chữ z" in s["text"]:
+            room.last.clear()                                      # mẫu cho đủ ba mức, không đợi 5 phút giữa hai lần báo
+            room.raise_("dieu_huong", "chỗ có chữ z", {**s, "ts_wall": T0 + s["end"], "fast": False}, "llm", 3)
+        if "Zalo" in s["text"] or "chữ z" in s["text"]:
+            for a in room.due(s["end"]):
+                out[a["alert_id"]] = a
+            room.last.clear()
+    for a in room.due(said[-1]["end"]):
+        out[a["alert_id"]] = a
+    late = sid == SID_DONE or len(said) > 10
+    for a in (alerts.make_alert(sid, "cau_hoi", "7", 83.0, "3 người hỏi chưa được trả lời: “bảo hành bao lâu”", "comment_intel@1",
+                                state="xong" if late else "xac_nhan", severity=2, suggest="Trả lời câu này",
+                                evidence={"text": "shop ơi máy hút bụi bảo hành bao lâu", "n_users": 3, "seqs": [7], "label": "hoi_tt",
+                                          **({"answer": said[-1]["text"], "answer_t": said[-1]["start"]} if late else {})}),
+              alerts.make_alert(sid, "nhip", "im_lang", 60.0, "Host im lặng 25 giây", "live_coach@1", state="xong", severity=1,
+                                suggest="Nói tiếp hoặc đọc comment", evidence={"rule": "im_lang", "seconds": 25})):
+        out[a["alert_id"]] = a
+    return [{**{k: v for k, v in a.items() if k != "stream_id"}, "emitted_at": T0, "updated_at": time.time(),
+             "verdict": VERDICTS.get((sid, a["alert_id"]))} for a in sorted(out.values(), key=lambda a: a["t"])]
+
+
 def room_row(sid: str) -> dict:
     run = sid == SID_RUN
     return {"stream_id": sid, "shop": "demoshop", "channel": "demoshop", "source": "local" if not run else "live",
@@ -192,7 +225,8 @@ def api_snapshot(sid: str) -> dict:
         raise HTTPException(404, "unknown room")
     comments = [{"seq": i + 1, "t": 5.0 + 13 * i, "text": c, "user": "a1b2c3"} for i, c in enumerate(COMMENTS)]
     return {"session": room_row(sid), "video": {"kind": "file", "url": "/media/clips/sample.mp4", "offset": 0.0},
-            "sentences": sentences(sid), "products": product_rows(sid), "comments": comments, "stats": stats(), "health": health()}
+            "sentences": sentences(sid), "products": product_rows(sid), "comments": comments, "stats": stats(), "health": health(),
+            "timeline": [], "alerts": alert_rows(sid)}
 
 
 @app.get("/api/rooms/{sid}/stream")
@@ -204,6 +238,7 @@ async def api_stream(sid: str) -> StreamingResponse:
             if len(s) > seen:
                 yield f"event: sentences\ndata: {json.dumps(s[seen:], ensure_ascii=False)}\n\n"
                 seen = len(s)
+                yield f"event: alerts\ndata: {json.dumps(alert_rows(sid), ensure_ascii=False)}\n\n"
             yield f"event: health\ndata: {json.dumps(health())}\n\n"
             await asyncio.sleep(2)
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
@@ -218,6 +253,18 @@ class Choice(BaseModel):
 
 @app.post("/api/clips/choice")
 def api_choice(c: Choice) -> dict:
+    return {"ok": True}
+
+
+class Feedback(BaseModel):
+    stream_id: str
+    alert_id: str
+    verdict: str
+
+
+@app.post("/api/alerts/feedback")
+def api_alert_feedback(f: Feedback) -> dict:
+    VERDICTS[(f.stream_id, f.alert_id)] = f.verdict or None
     return {"ok": True}
 
 

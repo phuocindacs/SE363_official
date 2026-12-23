@@ -53,7 +53,8 @@ JOIN_S = 2.0          # a phrase may be cut by the end of a sentence: read the t
 JOIN_WORDS = 8
 NEAR_WORDS = 10       # a "not" phrase counts only this close to the match: sentences run up to 18 s
 NUMBER = (r"(?:\d+|(?:(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|mươi|mốt|lăm|tư|vài|mấy|trăm)(?: |$)?)+)")
-READ_S = 15.0         # the LLM gets what was said in this many seconds, in one call
+READ_S = 30.0         # the LLM gets what was said in this many seconds, in one call. Per live hour (23/12): 15 s =
+                      # 0.055 USD, 30 s = 0.037, 60 s = 0.023; at 60 s it misses more roundabout sentences
 READ_LATE_S = 60.0    # speech older than this is not worth a call (service restarted, or the LLM was down)
 GAP = r"(?:\S+ ){0,3}?"
 FAR = r"(?:\S+ ){0,8}?"
