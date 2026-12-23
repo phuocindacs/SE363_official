@@ -8,7 +8,9 @@ Two kinds of rows:
            and has the same sign in both halves of the data. This says "together with", not "because of".
            Checked 22/12 with moments borrowed from other shops: 2% of 325 made-up reports kept a false effect; the
            real reports of 13 shops kept 2 of 36 (only ~40 minutes of most sessions have a transcript).
-  count    plain counts: products, unanswered questions, silences, forbidden phrases, repeated script, returning viewers.
+  count    plain counts: products, unanswered questions, silences, forbidden phrases, repeated script, returning viewers,
+           and two for a shop that wants its viewers back (23/12): how often the host asked them to follow or write to the
+           shop inside TikTok, and the minutes that brought the most buying comments, to cut again for its own channels.
 
 No LLM: sentences are templates filled from `numbers`, so a number in the text is always a number in the table.
 Several sessions of one shop are pooled (each keeps its own shifts). Shops are never compared with each other.
@@ -21,6 +23,7 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import math
 import re
 import statistics
 import sys
@@ -44,6 +47,11 @@ MIN_VIEWERS = 20
 SILENT_S = 15.0
 HOLE_S = 180.0            # no sentence for this long: ASR has no text there, not a silent host
 ASK = re.compile(r"(?<!\w)(comment|còm men|bình luận|thả tim|chia sẻ|để lại (?:chiều cao|cân nặng|size)|cho (?:em|shop|mình) (?:xin|biết))(?!\w)")
+INVITE = re.compile(r"(?<!\w)(fol(?:l?ow|lo|o|log|long)|(?:phô|pho) (?:lô|lâu|lo)|theo dõi (?:kênh|shop|phiên|nhà|bên|em|tụi|tài khoản)|"
+                    r"nhắn (?:\w+ ){0,2}(?:hộp thư|kênh|shop|nhà|tiktok|khung chat|cho em|bên em)|khung chat|hộp thư)(?!\w)")
+INVITES_PER_HOUR = 4      # fewer than this is worth a line; the 41 recorded sessions: median 1.4
+BUY = ("chot", *intent.QUESTIONS)
+PEAK_S, PEAK_APART_S = 60, 180
 Events = list[tuple[float, str, dict[str, Any]]]
 
 
@@ -67,9 +75,21 @@ def from_pg(conn, sid: str) -> Events:
     return [(t, topic, {**m, "seq": i}) for i, (t, topic, m) in enumerate(out, 1)]
 
 
+def warned_pg(conn, sid: str) -> list[dict[str, Any]] | None:
+    """Speech alerts raised during the live, with what only the LLM found and without what it or the shop refused.
+    None when there is not one row: the service may not have been running, so the report replays the dictionary."""
+    with conn.cursor() as cur:
+        cur.execute("""SELECT a.title, a.suggest, a.evidence, a.state = 'huy' OR COALESCE(f.verdict = 'bao_nham', FALSE)
+                       FROM alerts a LEFT JOIN alert_feedback f ON f.stream_id = a.stream_id AND f.alert_id = a.alert_id
+                       WHERE a.stream_id = %s AND a.kind = 'tu_cam' ORDER BY a.t""", (sid,))
+        rows = cur.fetchall()
+    return [{"title": a, "suggest": b, "evidence": e if isinstance(e, dict) else json.loads(e)}
+            for a, b, e, refused in rows if not refused] if rows else None
+
+
 class Session:
-    def __init__(self, sid: str, ev: Events):
-        self.sid, self.ev = sid, ev
+    def __init__(self, sid: str, ev: Events, warned: list[dict[str, Any]] | None = None):
+        self.sid, self.ev, self.warned = sid, ev, warned
         get = lambda topic: [m for _, x, m in ev if x == topic]  # noqa: E731
         self.sents = sorted((float(m["start"]), float(m["end"]), str(m["text"])) for m in get(common.TOPIC_SENTENCES))
         self.comments = [(float(m["t"]), str(m.get("text") or ""), m.get("user_hash")) for m in get(common.TOPIC_COMMENTS)]
@@ -240,6 +260,47 @@ def repeated(s: Session, min_words: int = 8, same: float = 0.8) -> dict[str, Any
     return {"sentences": n, "repeated": again, "pct": round(100 * again / n) if n else 0, "example": example[:160]}
 
 
+def invites(s: Session) -> int:
+    """Times the host asked viewers to follow or write to the shop inside TikTok (one per minute at most)."""
+    n, last = 0, float("-inf")
+    for a, _, x in s.sents:
+        if a - last >= 60 and INVITE.search(x.lower()):
+            n, last = n + 1, a
+    return n
+
+
+def peaks(s: Session, most: int = 3) -> dict[str, Any] | None:
+    """The minutes with the most buying comments (orders, questions about the product), and what the host was saying.
+    A peak must be rarer than chance for a room this busy (Poisson, over all minutes looked at) and viewers must not be
+    leaving. The host's words come first: comments are counted in the minute after them.
+    Words with a violation in them are never shown as something to say again."""
+    words, told = speech_moderator.Words(), [a["evidence"].get("match") for a in s.warned or []]
+    buys = np.array(sorted(t for t, x, _ in s.comments if intent.classify(x) in BUY))
+    inside = [t for t in s.grid if any(a <= t <= b for a, b in s.parts)]
+    if len(buys) < 5 or s.heard_s < 600:
+        return None
+    count = lambda t: int(np.searchsorted(buys, t + PEAK_S, "right") - np.searchsorted(buys, t, "right"))  # noqa: E731
+    n = {t: count(t) for t in inside}
+    usual = sum(n.values()) / len(n)
+    view, out = s.curves()["viewers"], []
+    for t in sorted(inside, key=lambda t: (-n[t], t)):
+        tail = 1 - sum(math.exp(-usual) * usual ** k / math.factorial(k) for k in range(n[t]))
+        if len(out) == most or n[t] < 3 or tail * len(inside) * STEP / PEAK_S > 0.1:
+            break
+        change = float(view[int(t // STEP)])
+        rush = float(buys[np.searchsorted(buys, t, "right") + n[t] // 5])   # when most of them started, not the first stray one
+        said = " ".join(x for a, b, x in s.sents if a < rush and b > rush - 20).strip()
+        heard = speech_moderator.normal(said)
+        if not said or words.search(said, stream_id=s.sid) or any(m and m in heard for m in told):
+            continue
+        if change < -5 or any(abs(rush - o["t"]) < PEAK_APART_S for o in out):
+            continue
+        out.append({"t": rush, "from": tc(max(0, rush - 20)), "comments": n[t], "said": said[:220],
+                    "product_id": next((p for a, p in reversed(s.pins) if a <= t), None),
+                    "viewers_pct": None if math.isnan(change) else round(change)})
+    return {"moments": out, "n": len(out), "usual_per_min": round(usual, 1)} if out else None
+
+
 def returning(ss: list[Session]) -> dict[str, Any] | None:
     """Commenters of the last session already seen in the earlier ones (user_hash uses one salt for all sessions)."""
     who = [{u for *_, u in s.comments if u} for s in ss]
@@ -307,12 +368,31 @@ def report(ss: list[Session], seed: int = 0) -> dict[str, Any]:
     if quiet and heard and sum(quiet) / heard >= 0.02:
         row("im_lang", f"{len(quiet)} lần im lặng từ {SILENT_S:.0f} giây, dài nhất {max(quiet):.0f} giây", TRY["im_lang", -1],
             "Đếm lại số lần im lặng ở buổi tới", {"times": len(quiet), "at_least_s": int(SILENT_S), "longest_s": round(max(quiet))})
-    said = [a for s in ss for a in replay(s, speech_moderator.Room(s.sid)) if a["state"] != "huy"]
+    said = [a for s in ss for a in (replay(s, speech_moderator.Room(s.sid)) if s.warned is None else s.warned)
+            if a.get("state") != "huy"]
     for g, k in collections.Counter(a["evidence"]["group"] for a in said).most_common(3):
-        a = next(x for x in said if x["evidence"]["group"] == g)
-        row("tu_cam", f"{k} lần nói câu dễ vi phạm: {a['title']}", a["suggest"], "Đếm lại ở buổi tới",
-            {"times": k, "group": g, "example": a["evidence"]["text"], "rule": a["evidence"]["rule"], "title": a["title"]})
+        same = sorted((x for x in said if x["evidence"]["group"] == g), key=lambda x: x["evidence"].get("level", 1))
+        a, points = same[0], same[0]["evidence"].get("points")
+        by = collections.Counter(x["evidence"].get("level", 1) for x in same)
+        how = ", ".join(f"{by[i]} {name.lower()}" for i, name in speech_moderator.LEVELS.items() if by[i])
+        row("tu_cam", f"{k} lần nói câu dễ vi phạm ({how}): {a['title']}", a["suggest"] + (
+            f". TikTok trừ tối đa {points} điểm mỗi nội dung cho lỗi này" if points else ""), "Đếm lại ở buổi tới",
+            {"times": k, "group": g, "example": a["evidence"]["text"], "rule": a["evidence"]["rule"], "title": a["title"],
+             "levels": {str(i): by[i] for i in sorted(by)}, "points": points})
+    hours, asked_in = sum(s.heard_s for s in ss) / 3600, sum(invites(s) for s in ss)
+    if hours >= 0.5 and asked_in < INVITES_PER_HOUR * hours:
+        nums = {"times": asked_in, "hours": round(hours, 1), "aim_per_hour": INVITES_PER_HOUR}
+        row("giu_khach", f"Trong {num(nums['hours'])} giờ, host mời khách theo dõi hoặc nhắn tin cho shop {asked_in} lần",
+            "Mời khách bấm theo dõi và nhắn trong khung chat của TikTok Shop khoảng 15 phút một lần: giữ được khách mà không "
+            "phải kéo ra ngoài", "Đếm lại số lần mời và số người theo dõi mới ở buổi tới", nums)
     for s in ss[-1:]:
+        best = peaks(s)
+        if best:
+            row("doan_hay", f"{best['n']} đoạn ra nhiều comment chốt và hỏi mua nhất: " + "; ".join(
+                f"{m['from']} ({m['comments']} comment trong phút sau)" for m in best["moments"])
+                + f". Bình thường {num(best['usual_per_min'])} mỗi phút",
+                "Cắt lại các đoạn này để đăng ở kênh riêng của shop, và nói lại cách này ở buổi tới",
+                "So số comment chốt khi nói lại đúng cách này", best)
         items = [p for p in products(s) if p["minutes"] >= 2]
         total = sum(p["chot"] for p in items)
         if len(items) >= 3 and items[0]["chot"] >= 3:
@@ -343,7 +423,10 @@ def markdown(r: dict[str, Any]) -> str:
     out = ["# Điều nên thử ở buổi tới", "", "Buổi đã xem: " + ", ".join(
         f"{s['stream_id']} ({num(s['hours'])} giờ, có lời chép {num(s['transcript_hours'])} giờ)" for s in r["sessions"]), ""]
     for x in r["insights"]:
-        out += [f"**{x['id']}. {x['title']}.** ({x['sure']})", f"- Nên thử: {x['suggest']}.", f"- Cách kiểm: {x['check']}.", ""]
+        out += [f"**{x['id']}. {x['title']}.** ({x['sure']})", f"- Nên thử: {x['suggest']}.", f"- Cách kiểm: {x['check']}."]
+        if x["kind"] == "doan_hay":
+            out += [f"- {m['from']}: “{m['said']}”" for m in x["numbers"]["moments"]]
+        out += [""]
     if not r["insights"]:
         out += ["Chưa có điều gì vượt mức nhiễu của buổi này.", ""]
     kept = sum(t["kept"] for t in r["tests"])
@@ -363,7 +446,7 @@ def main() -> None:
         ss = [Session(d.name, from_folder(d)) for d in args.folder]
     elif args.stream_id:
         with common.get_pg_conn(args.pg_dsn) as conn:
-            ss = [Session(sid, from_pg(conn, sid)) for sid in args.stream_id]
+            ss = [Session(sid, from_pg(conn, sid), warned_pg(conn, sid)) for sid in args.stream_id]
     else:
         ap.error("give --folder or --stream-id")
     r = report(ss)

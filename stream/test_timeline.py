@@ -233,6 +233,7 @@ def test_api() -> None:
         body = {"stream_id": "r", "alert_id": "a1", "verdict": "dung"}
         assert c.post("/api/alerts/feedback", json=body).json() == {"ok": True}
         assert "INSERT INTO alert_feedback" in log[-1][0] and log[-1][1] == ("r", "a1", "dung")
+        assert c.post("/api/alerts/feedback", json={**body, "verdict": "bi_phat"}).json() == {"ok": True}
         c.post("/api/alerts/feedback", json={**body, "verdict": ""})
         assert log[-1][0].startswith("DELETE FROM alert_feedback")
         assert c.post("/api/alerts/feedback", json={**body, "verdict": "x"}).status_code == 400
@@ -256,6 +257,9 @@ def test_postgres() -> None:
             cur.execute("SELECT COUNT(*) FROM sessions")
             assert cur.fetchone()[0] == 0, "TEST_PG_DSN has rooms in it: use an empty test database"
         cur.execute((ROOT / "stream" / "sql" / "schema.sql").read_text(encoding="utf-8"))
+        cur.execute("""CREATE TABLE IF NOT EXISTS alert_feedback (stream_id TEXT NOT NULL, alert_id TEXT NOT NULL,
+                       verdict TEXT NOT NULL CHECK (verdict IN ('dung', 'bao_nham')),
+                       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (stream_id, alert_id))""")  # as on 22/12
         common._SCHEMA_DONE.clear()
         common.ensure_schema_updates(conn)
         common._SCHEMA_DONE.clear()
@@ -282,10 +286,28 @@ def test_postgres() -> None:
                 assert server.comments_since("tst", 0)[0]["label"] == "chot"
                 assert len(server.labels_since("tst", 0)) == 1
                 assert server.timeline_since("tst", row["updated_at"].timestamp() + 1) == []
+                # a sentence TikTok punished is learned for the shop; the report reads the alerts of the live
+                import asyncio
+                import insight
+                import speech_moderator as sm
+                room = sm.Room("tst")
+                room.found = [{"start": 5.0, "end": 9.0, "text": "qua dép lào nha", "utt_id": None, "ts_wall": W, "fast": True,
+                               "group": "dieu_huong", "hit": "dép lào", "by": "tu_dien", "cancel": False, "said": 1}]
+                b, = room.due(W + 10)
+                alerts.upsert_alerts(conn, [b])
+                svc = sm.Service()
+                svc.learn(conn, W)
+                assert svc.fined == []
+                asyncio.run(server.api_alert_feedback(server.Feedback(stream_id="tst", alert_id=b["alert_id"], verdict="bi_phat")))
+                svc.rooms["tst"] = room
+                svc.learn(conn, W + sm.FINED_EVERY_S)
+                assert room.fined == {"dép lào": "dieu_huong"}, svc.fined
+                w, = insight.warned_pg(conn, "tst")
+                assert (w["evidence"]["level"], w["evidence"]["points"]) == (2, 20), w
             finally:
                 common.POSTGRES_DSN = old
         finally:
-            for t in ("sentences", "comment_labels", "raw_events", "alerts", "timeline_10s"):
+            for t in ("sentences", "comment_labels", "raw_events", "alerts", "alert_feedback", "timeline_10s"):
                 cur.execute(f"DELETE FROM {t} WHERE stream_id = 'tst'")
     print("  [PASS] v2 SQL on Postgres")
 

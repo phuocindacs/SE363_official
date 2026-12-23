@@ -102,12 +102,46 @@ def test_counts() -> None:
     print("  [PASS] silences, pinned products, repeated script, empty session")
 
 
+def test_keep_viewers() -> None:
+    a = fake("tt_a_20261201_0800", 1)
+    assert ins.invites(a) == 0 and ins.peaks(a) is None, "comments spread evenly: no peak"
+    row = {x["kind"]: x for x in ins.report([a])["insights"]}["giu_khach"]
+    assert row["numbers"]["times"] == 0 and "khung chat của TikTok Shop" in row["suggest"]
+    say = lambda t, x: (t + 4, S, {"t": t + 4, "start": t, "end": t + 4, "text": x})  # noqa: E731
+    extra = [say(300.0 * k + 1, "cả nhà bấm follow kênh giúp em nha") for k in range(1, 15)]
+    extra += [say(301.0 + 20, "nhớ follow kênh nha"), say(620.0, "đồng hồ này theo dõi nhịp tim nha")]
+    extra += [say(2000.0, "mẫu này mặc lên eo nhỏ liền nha mấy chị")]
+    extra += [(2010.0 + k, C, {"t": 2010.0 + k, "text": "chốt đơn", "user_hash": f"b{k}"}) for k in range(12)]
+    b = ins.Session(a.sid, sorted([*a.ev, *extra], key=lambda e: e[0]))
+    assert ins.invites(b) == 14, "once per minute, and watching a heart rate is no invitation"
+    r = ins.report([b])
+    rows = {x["kind"]: x for x in r["insights"]}
+    m = rows["doan_hay"]["numbers"]["moments"]
+    assert "giu_khach" not in rows and len(m) == 1 and m[0]["comments"] >= 12 and "eo nhỏ" in m[0]["said"], m
+    assert "eo nhỏ" in ins.markdown(r) and "kênh riêng của shop" in rows["doan_hay"]["suggest"]
+    bad = [(t, k, {**x, "text": x["text"] + " add da lô em"} if "eo nhỏ" in str(x.get("text")) else x) for t, k, x in b.ev]
+    assert ins.peaks(ins.Session(b.sid, bad)) is None, "a sentence with a violation is not something to say again"
+    told = [{"title": "", "suggest": "", "evidence": {"match": "eo nhỏ liền"}}]
+    assert ins.peaks(ins.Session(b.sid, b.ev, told)) is None, "nor one that only the LLM found"
+    left = ins.Session(b.sid, [(t, k, {**x, "viewers": 100} if k == V and t > 2000 else x) for t, k, x in b.ev])
+    assert ins.peaks(left) is None, "not a good minute when viewers are leaving"
+
+    ev = lambda level: {"group": "dieu_huong", "text": "x", "rule": "r", "level": level, "points": 20}  # noqa: E731
+    w = [{"title": "Kéo khách", "suggest": "Mời", "evidence": ev(k)} for k in (3, 2, 3)]
+    x = {x["kind"]: x for x in ins.report([ins.Session(a.sid, a.ev, w)])["insights"]}["tu_cam"]
+    assert "3 lần" in x["title"] and "1 tiếng lóng, 2 nói vòng" in x["title"] and "tối đa 20 điểm" in x["suggest"], x
+    print("  [PASS] invitations to follow, minutes with many buying comments, alerts kept from the live with their level")
+
+
 def test_postgres_rows() -> None:
     class Cur:
         def __enter__(self): return self
         def __exit__(self, *a): return False
+        n = 2
         def execute(self, q, args): self.q = q
         def fetchall(self):
+            if "FROM alerts" in self.q:
+                return [("Kéo khách", "Mời", '{"level": 3}', False), ("Giá", "Bỏ", {"level": 1}, True)][:self.n]
             if "FROM sentences" in self.q:
                 return [("s0001", 1.0, 5.0, "chào cả nhà")]
             return [("viewer", 3.0, {"viewers": 12, "seq": 4}), ("comment", 2.0, json.dumps({"text": "hi", "user_hash": "u"})),
@@ -116,12 +150,19 @@ def test_postgres_rows() -> None:
     conn = type("Conn", (), {"cursor": lambda self: Cur()})()
     s = ins.Session("r", ins.from_pg(conn, "r"))
     assert (s.comments, s.viewers, s.pins, s.sents) == ([(2.0, "hi", "u")], [(3.0, 12)], [(4.0, "7")], [(1.0, 5.0, "chào cả nhà")])
+    assert ins.warned_pg(conn, "r") == [{"title": "Kéo khách", "suggest": "Mời", "evidence": {"level": 3}}]
+    Cur.n = 0
+    assert ins.warned_pg(conn, "r") is None
+    a = fake("tt_a_20261201_0800", 1)
+    ev = sorted([*a.ev, (50.0, S, {"t": 50.0, "start": 46.0, "end": 50.0, "text": "qua dép lào nha"})], key=lambda e: e[0])
+    kinds = lambda w: {x["kind"] for x in ins.report([ins.Session(a.sid, ev, w)])["insights"]}  # noqa: E731
+    assert "tu_cam" in kinds(None) and "tu_cam" not in kinds([]), "what the LLM refused live stays out of the report"
     print("  [PASS] rows as Postgres gives them (fake connection)")
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print("Testing insights...")
-    for fn in (test_effect, test_numbers, test_counts, test_postgres_rows):
+    for fn in (test_effect, test_numbers, test_counts, test_keep_viewers, test_postgres_rows):
         fn()
     print("ALL INSIGHT TESTS PASSED")

@@ -15,7 +15,7 @@ Endpoints:
     GET  /api/rooms/{sid}/stream           SSE: `sentences`, `products`, `comments`, `stats`, `health` events, and
                                            v2 `timeline`, `alerts`, `labels` (arrays, upsert by t0 / alert_id / seq)
     POST /api/clips/choice                 shop keeps / drops a clip  {stream_id, clip_id, version, choice}
-    POST /api/alerts/feedback              {stream_id, alert_id, verdict: dung | bao_nham | "" to clear}
+    POST /api/alerts/feedback              {stream_id, alert_id, verdict: dung | bao_nham | bi_phat | "" to clear}
     GET  /media/clips/<sid>/<file>         exported mp4 / jpg (HTTP range, seekable)
     GET  /media/hls/<sid>/index.m3u8       live room video (HLS)
     GET  /media/raw/<sid>/video.mp4        cached session video (replays)
@@ -390,8 +390,8 @@ class Feedback(BaseModel):
 
 @app.post("/api/alerts/feedback")
 async def api_alert_feedback(f: Feedback) -> dict:
-    if f.verdict not in ("dung", "bao_nham", ""):
-        raise HTTPException(400, "verdict must be dung, bao_nham or empty")
+    if f.verdict not in ("dung", "bao_nham", "bi_phat", ""):
+        raise HTTPException(400, "verdict must be dung, bao_nham, bi_phat or empty")
     key = (f.stream_id, f.alert_id)
     if not await run_in_threadpool(q, "SELECT 1 AS x FROM alerts WHERE stream_id = %s AND alert_id = %s", key):
         raise HTTPException(404, "unknown alert")

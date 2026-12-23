@@ -1,6 +1,6 @@
 {
- "version": "v1-22-12",
- "note": "Phrases a host should not say on a TikTok Shop live, as heard by ASR (numbers are words). Each phrase is a regular expression on lower-case text without punctuation; {so} = a number, {gap} = up to 3 words, {far} = up to 8 words. 'not' cancels a match when it is found in the same sentence. TikTok publishes rules, not a word list: the phrases are ours, the rule behind each group is in 'sources'. Left out on purpose: brand and country names, 'chết', 'đánh', 'rượu', 'bia' (listed by some blogs, but no official rule was found and hosts say them all the time).",
+ "version": "v2-23-12",
+ "note": "Phrases a host should not say on a TikTok Shop live, as heard by ASR (numbers are words). Each phrase is a regular expression on lower-case text without punctuation; {so} = a number, {gap} = up to 3 words, {far} = up to 8 words. 'not' cancels a match when it is found in the same sentence. TikTok publishes rules, not a word list: the phrases are ours, the rule behind each group is in 'sources'. 'slang' = nicknames every viewer knows (level 2, a guess: an LLM may cancel it). 'points' = the most TikTok takes off for this kind of violation per piece of content, with the row of the official table (tts_chr, read 23/12; the match between our groups and its rows is ours). Left out on purpose: brand and country names, 'chết', 'đánh', 'rượu', 'bia' (listed by some blogs, but no official rule was found and hosts say them all the time).",
  "sources": {
   "tts_live": {
    "name": "TikTok Shop Việt Nam - Quy chế Livestream",
@@ -9,6 +9,14 @@
   "tts_noi_dung": {
    "name": "TikTok Shop - Chính sách nội dung",
    "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=6837773789480706"
+  },
+  "tts_chuyen_huong": {
+   "name": "TikTok Shop - Chuyển hướng lưu lượng truy cập",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=6837787798587138"
+  },
+  "tts_chr": {
+   "name": "TikTok Shop - Điểm tình trạng của nhà sáng tạo",
+   "url": "https://seller-vn.tiktok.com/university/essay?knowledge_id=5320538579699457"
   },
   "tts_hieu_lam": {
    "name": "TikTok Shop - Nội dung gây hiểu lầm",
@@ -62,10 +70,20 @@
  "groups": {
   "dieu_huong": {
    "title": "Kéo khách ra ngoài TikTok",
-   "suggest": "Mời khách bấm giỏ hàng hoặc nhắn trong khung chat của TikTok Shop",
+   "suggest": "Mời khách bấm theo dõi, bấm giỏ hàng hoặc nhắn trong khung chat của TikTok Shop",
    "severity": 3,
    "sure": true,
+   "points": 20,
+   "points_row": "Chuyển hướng lưu lượng truy cập",
+   "slang": [
+    "(dép|zép|giép) lào",
+    "phở bò",
+    "sàn (cam|xanh|s)",
+    "bên cam",
+    "(ứng dụng|áp|app) (xanh|màu xanh|khác)"
+   ],
    "sources": [
+    "tts_chuyen_huong",
     "tts_live",
     "tts_noi_dung",
     "vneconomy",
@@ -74,12 +92,8 @@
    ],
    "find": [
     "(za|da|gia|ja|ra) ?(lô|lo)",
-    "(dép|zép|giép) lào",
     "phây ?(búc|bút)",
     "face ?book",
-    "phở bò",
-    "sàn (cam|xanh|s)",
-    "bên cam",
     "(shopee|sóp pi|sốp pi|xốp pi|sọp pi)",
     "(lazada|la da đa|la za đa)",
     "tele ?gram",
@@ -92,7 +106,6 @@
     "ngoài (nền tảng|sàn|tiktok|tích tóc)",
     "(né|mất|trốn|khỏi) {gap}phí sàn",
     "(không|đừng|khỏi) {gap}(chốt|đặt) {gap}(ở|trên) đây",
-    "(ứng dụng|áp|app) (xanh|màu xanh|khác)",
     "(qua|vào|vô|lên|ghé) {gap}(trang web|website|web khác|web riêng|web của|web bên)",
     "(messenger|mét sen chơ|mess)"
    ],
@@ -108,6 +121,8 @@
    "suggest": "Đừng đọc số trên live, trả lời khách trong khung chat của TikTok Shop",
    "severity": 3,
    "sure": true,
+   "points": 20,
+   "points_row": "Chuyển hướng lưu lượng truy cập",
    "sources": [
     "tts_noi_dung",
     "vneconomy",
@@ -154,6 +169,8 @@
    "suggest": "Dùng \"hỗ trợ\", \"giúp da trông…\", và nói đúng công dụng ghi trên bao bì",
    "severity": 3,
    "sure": false,
+   "points": 20,
+   "points_row": "Tuyên bố gây hiểu lầm - Sản phẩm làm đẹp và chăm sóc sức khoẻ",
    "sources": [
     "nd_342",
     "tts_hieu_lam",
@@ -187,6 +204,8 @@
    "suggest": "Đổi thành điều chứng minh được: số đã bán, đánh giá của khách, thông số trên bao bì",
    "severity": 2,
    "sure": false,
+   "points": 10,
+   "points_row": "Tuyên bố gây hiểu lầm",
    "sources": [
     "luat_qc",
     "tts_dang_ban",
@@ -231,6 +250,8 @@
    "suggest": "Nói \"dùng đều đặn\", \"tuỳ da mỗi người\" thay vì hẹn số ngày",
    "severity": 2,
    "sure": false,
+   "points": 20,
+   "points_row": "Tuyên bố gây hiểu lầm về chức năng hoặc tác dụng của sản phẩm",
    "sources": [
     "tts_hieu_lam",
     "tts_dang_ban",
@@ -260,6 +281,8 @@
    "suggest": "Tránh hứa giảm cân; chỉ nói thành phần và cách dùng",
    "severity": 3,
    "sure": false,
+   "points": 20,
+   "points_row": "Tuyên bố về sản phẩm quản lý cân nặng",
    "sources": [
     "tts_noi_dung",
     "tts_dang_ban",
@@ -291,6 +314,8 @@
    "suggest": "Nói giá đang bán và điều kiện giảm, đừng so với nơi khác",
    "severity": 2,
    "sure": false,
+   "points": 20,
+   "points_row": "Giá thành gây hiểu lầm",
    "sources": [
     "tts_gia",
     "tts_dang_ban",
@@ -321,6 +346,8 @@
    "suggest": "Chỉ tặng quà bằng công cụ Quà tặng LIVE, và nói rõ số người trúng, cách nhận",
    "severity": 2,
    "sure": false,
+   "points": 20,
+   "points_row": "Hứa hẹn sai sự thật về phần thưởng hoặc lợi nhuận",
    "sources": [
     "tts_thuong",
     "tts_gia",
@@ -337,6 +364,33 @@
     "(mua|đơn|chốt|đặt) {gap}(là |thì )?(được |có )?{gap}(tặng|quà)",
     "quà {gap}(kèm|theo đơn|trong đơn)",
     "(không|chưa) có (voucher|vao chơ|áp dụng)"
+   ]
+  },
+  "hang_nhai": {
+   "title": "Hàng giả, hàng nhái, mượn tên hãng",
+   "suggest": "Chỉ nói tên hãng ghi trên giấy tờ của món; hàng thường thì tả chất liệu, kiểu dáng",
+   "severity": 3,
+   "sure": false,
+   "points": 40,
+   "points_row": "Quảng cáo hàng giả, che giấu thông tin thương hiệu (hàng nhái, vi phạm nhãn hiệu: 20)",
+   "sources": [
+    "tts_noi_dung",
+    "tts_chr"
+   ],
+   "find": [
+    "(rep|rép|rếp|réc) {gap}(một một|1 1|một chấm một|au|auth|ô then|chính hãng)",
+    "(like|lai) (au|auth|ô then)",
+    "(super|su pờ|siêu) (fake|phây|phếch)",
+    "(hàng|đồ|túi|giày|dép|áo|đồng hồ|mẫu|bản|loại) {gap}(rep|rép|rếp|replica|rep li ca|fake|phây|phếch|nhái)",
+    "(giống|y chang|y hệt|y như|y xì|nhái|dựa theo|cùng xưởng|chung xưởng|ngang) {gap}(gu ?(ci|chi|xi)|gucci|đi ?o|dior|cha ?neo|sa ?neo|chanel|nike|nai ?(kì|ki|ke)|a ?đi ?đát|adidas|lu ?i vuy ?tông|louis vuitton|eo vi|lv|hẹt ?mét|hermes|balenciaga|ba len xi a ga|prada|pra đa|mlb|em eo bi|jordan)",
+    "(cắt|tháo|gỡ|che|đổi|thay|dán) {gap}(mác|tem|lô gô|logo|nhãn hiệu)"
+   ],
+   "not": [
+    "(không|chẳng|chả|đừng|tránh|coi chừng|cẩn thận|phân biệt|nói không với|phát hiện|sợ) {gap}(giả|nhái|fake|phây|phếch|rep|rép|rếp|cắt mác)",
+    "(bên|shop|hãng|chỗ|sàn|nhà|tiệm|kênh|hàng|người) (khác|kia|ngoài|ngoài kia|nọ|ta)",
+    "(đừng|không|chưa|trước khi) {gap}(cắt|tháo|gỡ) {gap}(mác|tem)",
+    "không (hề|bao giờ|có chuyện) {far}(giả|nhái|cắt|che|tháo)",
+    "(đổi trả|hoàn hàng|trả hàng) {far}(tem|mác)"
    ]
   },
   "che_ben_khac": {

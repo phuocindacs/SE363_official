@@ -143,7 +143,7 @@ class Conn:
     """Stands in for Postgres; `down` makes the next statements fail."""
 
     def __init__(self):
-        self.rows, self.down = [], False
+        self.rows, self.down, self.fined = [], False, []
 
     def cursor(self):
         return self
@@ -158,6 +158,12 @@ class Conn:
         if self.down:
             raise OSError("down")
         self.rows += [(sql.split()[2], r) for r in rows]
+
+    def execute(self, sql, args=()):                                    # phrases the shop marked "bi_phat"
+        assert "bi_phat" in sql, sql
+
+    def fetchall(self):
+        return self.fined
 
 
 def test_write() -> None:
@@ -259,9 +265,12 @@ def test_banned_words() -> None:
         "gia": ["giá rẻ nhất thị trường luôn"],
         "qua_tuong_tac": ["thả tim để nhận quà nha"],
         "che_ben_khac": ["hàng ngoài kia toàn hàng giả thôi, bên khác bán hàng nhái"],
+        "hang_nhai": ["túi này y chang gucci luôn", "giày rep một một nha", "hàng cắt mác nên giá mềm"],
         None: ["em không dám nói trị mụn dứt điểm đâu", "son này không có trị thâm môi nha", "một trăm phần trăm cốt tông",
                "không một không hai không ba không bốn đều có", "khỏi mua dây nha", "mã số một nha", "giảm năm mươi phần trăm trong ba ngày",
-               "bảo hành hai năm đổi trả bảy ngày", "a lô a lô", "bị đổ nước nên hơi lo lắng", "giá trị cao", "đẹp trai nhất thế giới"],
+               "bảo hành hai năm đổi trả bảy ngày", "a lô a lô", "bị đổ nước nên hơi lo lắng", "giá trị cao", "đẹp trai nhất thế giới",
+               "bên em không bán hàng nhái", "ốp này gắn vừa máy iphone", "còn nguyên tem mác mới đổi trả nha",
+               "shop không hề che giấu hay cắt nhãn mác gì"],
     }
     wrong = [(x, want, w.search(x)) for want, xs in cases.items() for x in xs
              if (want is None and w.search(x)) or (want and want not in dict(w.search(x)))]
@@ -271,7 +280,14 @@ def test_banned_words() -> None:
     assert w.search("thâm nha", before="kem này trị") and not w.search("nha chị", before="kem này trị mụn"), "cut sentences"
     w.allow = {"tiemthuoc": ["trị mụn"]}
     assert not w.search("kem trị mụn", stream_id="tt_tiemthuoc_1") and w.search("kem trị mụn", stream_id="tt_x_1")
-    print(f"  [PASS] {len(w.groups)} groups of phrases, each with a source; negation, cut sentences, allow list")
+    level = lambda x: [w.level(g, h) for g, h in w.search(x) if g == "dieu_huong"]  # noqa: E731
+    assert (level("add da lô em"), level("qua dép lào nha"), level("dép lào hay da lô đều được")) == ([1], [2], [1])
+    for name, g in w.groups.items():
+        assert (g.get("points") in (10, 20, 40)) == bool(g.get("points_row")), name
+        for k in (1, 2, 3):
+            risk = w.risk(name, k)
+            assert str(g.get("points") or "chưa thấy số điểm") in risk and "an toàn" not in risk, risk
+    print(f"  [PASS] {len(w.groups)} groups of phrases, each with a source; negation, cut sentences, allow list, slang, points")
 
 
 def test_speech() -> None:
@@ -328,19 +344,19 @@ def test_speech_llm() -> None:
             return {"choices": [{"message": {"content": self.reply}}]}
 
     gate = Gate()
-    svc = sm.Service(reader=sm.Reader("kaggle", "m", gate=gate))
+    svc, conn = sm.Service(reader=sm.Reader("kaggle", "m", gate=gate)), Conn()
     sent: list[dict] = []
     svc.out.flush = lambda conn: (sent.extend(svc.out.pending), svc.out.pending.clear())[0] or 0  # no Postgres here
     say = lambda t, text, topic=common.TOPIC_WORDS, **k: svc.rooms.add(  # noqa: E731
         topic, {"stream_id": "r", "t": t, "start": t - 4, "end": t, "text": text, **k}, W + t)
 
     def tick(t: float) -> str:
-        said = svc.flush(None, W + t)
+        said = svc.flush(conn, W + t)
         for _ in range(200):
             if all(j.done() for *_, j in svc.reader.jobs):
                 break
             clock.sleep(0.01)
-        return said + svc.flush(None, W + t)
+        return said + svc.flush(conn, W + t)
 
     svc.rooms.add(common.TOPIC_SESSIONS, {"stream_id": "r", "t": 0.0, "event": "start", "speed": 1.0}, W)
     say(10.0, "em lên áo này cho mọi người coi nha")
@@ -365,7 +381,7 @@ def test_speech_llm() -> None:
 
     gate.reply = json.dumps({"loi": [{"cau": 1, "nhom": "nhu_thuoc", "trich": "trị mụn"}]})
     say(60.0, "kem này trị mụn nha")
-    svc.flush(None, W + 60)
+    svc.flush(conn, W + 60)
     assert [x["state"] for x in sent] == ["nghi_ngo"], "the dictionary does not wait for the LLM"
     tick(72.0)
     assert (sent[-1]["state"], sent[-1]["evidence"]["by"], sent[-1]["alert_id"]) == ("xac_nhan", "ca_hai", sent[0]["alert_id"])
@@ -378,13 +394,46 @@ def test_speech_llm() -> None:
     assert [x["state"] for x in sent] == ["nghi_ngo"], "the LLM alone never confirms, even in a clear group"
     sent.clear()
 
+    # slang: a guess until the LLM has read it; its "no" cancels the alert and the later sentence does not bring it back
+    look = lambda: [(x["state"], x["severity"], x["evidence"]["level"], x["evidence"]["by"]) for x in sent]  # noqa: E731
+    gate.reply = '{"loi": []}'
+    say(1000.0, "mẫu này là dép lào quai ngang")
+    svc.flush(conn, W + 1000)
+    assert look() == [("nghi_ngo", 2, 2, "tu_dien")]
+    tick(1016.0)
+    say(1001.0, "mẫu này là dép lào quai ngang đi êm chân", S, utt_id="s9")
+    tick(1017.0)
+    assert {x[0] for x in look()[1:]} == {"huy"}, look()
+    sent.clear()
+    gate.reply = json.dumps({"loi": [{"cau": 1, "nhom": "dieu_huong", "muc": 2, "trich": "qua dép lào nhắn em"}]})
+    say(1100.0, "cần tư vấn thì qua dép lào nhắn em")
+    tick(1116.0)
+    assert look()[-1] == ("xac_nhan", 2, 2, "ca_hai") and sent[-1]["evidence"]["match"] == "dép lào", look()
+    sent.clear()
+    gate.reply = json.dumps({"loi": [{"cau": 1, "nhom": "dieu_huong", "muc": 3, "trich": "chỗ có chữ z"}]})
+    say(1500.0, "mấy chị qua chỗ có chữ z nha")
+    tick(1516.0)
+    assert look() == [("nghi_ngo", 1, 3, "llm")], look()
+    sent.clear()
+
+    # TikTok punished this shop for it: from now on it is level 1 at once, for this shop only
+    conn.fined = [("r", "dieu_huong", "chỗ có chữ z"), ("other_shop", "gia", "nha")]
+    svc.flush(conn, W + 1890)
+    say(1900.0, "qua chỗ có chữ z tìm em nha")
+    svc.flush(conn, W + 1900)
+    assert look() == [("xac_nhan", 3, 1, "tu_dien")] and "đã bị phạt" in sent[0]["evidence"]["risk"], look()
+    assert sm.shop_of("tt_a.b_20261201_0800_p2") == sm.shop_of("tt_a.b_20261202_0900") == "tt_a.b"
+    sent.clear()
+    tick(1916.0)
+    sent.clear()
+
     gate.reply, n = RuntimeError("proxy down"), len(gate.asked)
-    say(400.0, "trị nám nha")
-    said = tick(416.0)
+    say(2400.0, "trị nám nha")
+    said = tick(2416.0)
     assert "LLM failed" in said and [x["evidence"]["by"] for x in sent] == ["tu_dien"], (said, sent)
-    say(700.0, "chào cả nhà")
-    svc.rooms.add(V, {"stream_id": "r", "t": 900.0, "viewers": 5}, W + 900)
-    tick(900.0)
+    say(2700.0, "chào cả nhà")
+    svc.rooms.add(V, {"stream_id": "r", "t": 2900.0, "viewers": 5}, W + 2900)
+    tick(2900.0)
     assert len(gate.asked) == n + 1 and not svc.rooms["r"].unread, "old speech is not sent"
     print("  [PASS] LLM reader: made-up quotes dropped, both readers = confirmed, a dead LLM changes nothing")
 

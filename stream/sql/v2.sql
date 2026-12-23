@@ -64,7 +64,10 @@ CREATE INDEX IF NOT EXISTS idx_alerts_updated ON alerts (stream_id, updated_at);
 CREATE TABLE IF NOT EXISTS alert_feedback (
     stream_id   TEXT NOT NULL,
     alert_id    TEXT NOT NULL,
-    verdict     TEXT NOT NULL CHECK (verdict IN ('dung', 'bao_nham')),
+    verdict     TEXT NOT NULL,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (stream_id, alert_id)
 );
+-- 23/12: bi_phat = TikTok took points off for this sentence (the shop copies it from its violation page)
+ALTER TABLE alert_feedback DROP CONSTRAINT IF EXISTS alert_feedback_verdict_check;
+ALTER TABLE alert_feedback ADD CONSTRAINT alert_feedback_verdict_check CHECK (verdict IN ('dung', 'bao_nham', 'bi_phat'));
