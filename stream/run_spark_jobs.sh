@@ -32,7 +32,8 @@ spark-submit --master "local[1]" --driver-memory 1g --jars "${JARS}" \
 PID2=$!
 
 spark-submit --master "local[1]" --driver-memory 1g --jars "${JARS}" \
-  /app/src/stream/jobs/j3_product.py --bootstrap "${BOOTSTRAP}" --pg-dsn "${PG_DSN}" --starting-offsets earliest --cache &
+  /app/src/stream/jobs/j3_product.py --bootstrap "${BOOTSTRAP}" --pg-dsn "${PG_DSN}" --starting-offsets earliest --cache \
+  --workers "${J3_WORKERS:-4}" &
 PID3=$!
 
 spark-submit --master "local[1]" --driver-memory 1g --jars "${JARS}" \
