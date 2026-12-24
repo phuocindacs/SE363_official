@@ -161,6 +161,9 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    container `spark`. Vẫn một lượt Gemini mỗi clip như `clip_j2`, thêm hai chỗ (`highlight/README.md`, mục "Chấm clip
    bản clip_j4"): gắn nhãn "có cảnh thử món" trên trang và báo cáo, và chỉ trừ điểm câu lạc đề khi model pha cũng xếp
    câu đó vào nhóm KHAC. Chưa chạy trong phòng live thật.
+   - Bản `clip_n2` (24/12, cũng mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_n2`. Cắt clip ở chỗ host mở và hết ý, chấm
+     mỗi clip hai lượt, mỗi món thêm một lượt đánh dấu (`highlight/README.md`, mục "Bản clip_n2"). Các lượt này đều ghi
+     trong nhật ký LLM với tên việc `clip_judge`. Chưa chạy trong phòng live thật.
 9. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)

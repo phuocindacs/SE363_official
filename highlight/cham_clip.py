@@ -242,6 +242,10 @@ def levels(c: dict) -> dict:
     deal = c["c1"] + 0.5 * c["c2"] + c["c3"] + c["c4"] + c["c5"]
     li = ("khong" if c["c1"] == 0 or c["c2"] == 0 or intro <= 3 else "dat" if intro >= 6 else "tam")
     ld = ("dat" if deal >= 6.5 and c["c1"] > 0 and c["c5"] > 0 else "tam" if deal >= 4.5 else "khong")
+    if c.get("level"):  # clip_n2 đã có mức chung: loại cao điểm hơn mang mức đó, loại kia không được cao hơn
+        rank = hl.LEVEL_RANK
+        top = "intro" if intro / 8 >= deal / 9 else "deal"
+        li, ld = (c["level"] if k == top or rank[v] > rank[c["level"]] else v for k, v in (("intro", li), ("deal", ld)))
     return {"intro": li, "deal": ld, "intro_score": intro, "deal_score": deal}
 
 

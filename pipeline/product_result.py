@@ -76,8 +76,9 @@ def build_product(u: dict, k: int, segs: list[tuple[int, int]], probs: list[list
                   viewers: list[tuple[float, int]] | None = None, *,
                   product_name: str = "", g3: bool = True, clips_mode: str = "judged",
                   hl_mode: str = "formula", hl_ctx: dict | None = None, vpct=None,
-                  clip_row_offset: int = 0) -> dict:
-    """Assemble summary row, clip rows, and post-processing jobs for product index `k` (0-based -> m01, m02...)."""
+                  clip_row_offset: int = 0, windows: list[tuple[int, int]] | None = None) -> dict:
+    """Assemble summary row, clip rows, and post-processing jobs for product index `k` (0-based -> m01, m02...).
+    `windows`: candidate clips already cut, best first (clip_n2); None = the formula's top clips."""
     utts = u["utts"]
     sid = u["stream_id"]
     ci = card_info or {}
@@ -86,7 +87,9 @@ def build_product(u: dict, k: int, segs: list[tuple[int, int]], probs: list[list
     shown = []
     if clips_mode == "judged":
         cands = []
-        for rank, (a_, b_) in enumerate(chon_hl.top_clips(utts, probs, cmts, segs, w, 99, 0.3), 1):
+        if windows is None:
+            windows = chon_hl.top_clips(utts, probs, cmts, segs, w, 99, 0.3)
+        for rank, (a_, b_) in enumerate(windows, 1):
             sc = judged.get(f"m{k + 1:02d}__{a_}-{b_}") or {}
             cands.append({"a": a_, "b": b_, "rank": rank, "lv": cham_clip.levels(sc) if sc else {},
                           "why": sc.get("why", ""), "scores": sc,

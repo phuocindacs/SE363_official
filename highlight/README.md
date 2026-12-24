@@ -342,6 +342,35 @@ méo; chưa sửa prompt (sửa thì phải chấm lại).
 - Bật: `run_session.py --clip-prompt clip_j4`, hoặc `LIVECLIP_CLIP_PROMPT=clip_j4` khi chạy live. Test:
   `stream/test_clip_j4.py`.
 
+## Bản clip_n2: cắt ở chỗ trọn ý, chấm hai lượt (24/12, mặc định tắt)
+
+`clip_n2.py` thay cả bước cắt lẫn bước chấm; hệ số ở `weights_n2.json`, cần pha 3 nhóm:
+
+1. Mỗi món thêm một lượt Gemini đánh dấu câu nào mở được clip, kết được clip, gọi tên món, lạc đề.
+2. Code cho điểm mọi cửa sổ 30–90 giây từ các dấu đó và pha của câu, lấy lần lượt từ cao xuống, không chồng nhau quá 0,3.
+   Không nhiều clip hơn cách cắt cũ.
+3. Mỗi clip hỏi Gemini hai lượt: `clip_j4`, và một lượt nói lý do rồi cho điểm 5 tiêu chí. Hai hồi quy nhỏ gộp hai lượt
+   thành mức Đạt / Tạm / Không. Câu lạc đề và cảnh thử món chỉ tính khi cả hai lượt cùng thấy.
+4. Lượt đánh dấu hỏng thì cắt như cũ; lượt chấm hai hỏng thì lấy điểm của `clip_j4`.
+
+Đo trên tập phát triển, mỗi lần bỏ một shop ra khỏi phần học (9 shop, 251 món, một lượt chấm); cách tính như bảng trên:
+
+| | clip_j4 | clip_n2 |
+|---|---|---|
+| Clip đạt, F1 | 0,78 | **0,86** |
+| Tìm được bao nhiêu clip đạt | 74% | **87%** |
+| Clip cho đạt là đúng | 83% | 85% |
+| Clip đưa shop được chấm đạt | 62% | **68%** |
+| Món có clip đạt trùng clip người chọn (tIoU ≥ 0,5) | 68% | **80%** |
+| Bắt cảnh thử món, F1 | 0,78 | 0,81 |
+
+- **Chưa đo trên tập kiểm tra giữ riêng, chưa chạy trong phòng live thật.** Số in đậm là chỗ khác biệt chắc chắn khi lấy
+  mẫu lại theo cửa sổ.
+- Chỗ yếu: món mà host ít gọi tên thì dễ cho đạt nhầm. Ở một shop thời trang (3 món), clip cho đạt đúng giảm từ 7/8 xuống 5/12.
+- Tốn hơn: mỗi clip hai lượt gọi, mỗi món thêm một lượt đánh dấu.
+- Bật: `run_session.py --clip-prompt clip_n2`, hoặc `LIVECLIP_CLIP_PROMPT=clip_n2` khi chạy live. Test:
+  `stream/test_clip_n2.py`.
+
 ## LLM chấm clip không suy nghĩ (27/11)
 
 `cham_clip.py --thinking minimal` (proxy gửi `reasoning_effort: minimal`, Gemini 3 Flash trả 0 token suy nghĩ), kết
