@@ -364,11 +364,37 @@ méo; chưa sửa prompt (sửa thì phải chấm lại).
 | Món có clip đạt trùng clip người chọn (tIoU ≥ 0,5) | 68% | **80%** |
 | Bắt cảnh thử món, F1 | 0,78 | 0,81 |
 
-- **Chưa đo trên tập kiểm tra giữ riêng, chưa chạy trong phòng live thật.** Số in đậm là chỗ khác biệt chắc chắn khi lấy
-  mẫu lại theo cửa sổ.
+- Số in đậm là chỗ khác biệt chắc chắn khi lấy mẫu lại theo cửa sổ. **Chưa chạy trong phòng live thật.**
+- **Đo một lần trên tập kiểm tra (mục dưới): không qua luật chọn**, nên giữ lại để tham khảo, không dùng.
 - Chỗ yếu: món mà host ít gọi tên thì dễ cho đạt nhầm. Ở một shop thời trang (3 món), clip cho đạt đúng giảm từ 7/8 xuống 5/12.
 - Tốn hơn: mỗi clip hai lượt gọi, mỗi món thêm một lượt đánh dấu.
 - Bật: `run_session.py --clip-prompt clip_n2`, hoặc `LIVECLIP_CLIP_PROMPT=clip_n2` khi chạy live. Test:
+  `stream/test_clip_n2.py`.
+
+## Bản clip_j4x2: cắt như cũ, chấm hai lượt (24/12, mặc định tắt)
+
+`clip_j4x2` chỉ lấy bước 3 của `clip_n2`: clip vẫn cắt theo công thức cũ, mỗi clip hỏi Gemini hai lượt, cùng hai hồi quy
+trong `weights_n2.json`. Không có lượt đánh dấu.
+
+Đo một lần trên tập kiểm tra (9 cửa sổ, 628 clip; Gemini chấm mỗi clip hai lần, Sonnet 5 làm giám khảo). Luật
+chọn viết trước khi đo: F1 hoặc tỉ lệ clip đưa shop được chấm đạt phải chắc chắn hơn `clip_j4`, và không số nào chắc chắn
+kém từ 0,03. "Chắc chắn" = khoảng 95% khi lấy mẫu lại theo cửa sổ không chứa 0.
+
+| | clip_j4 | clip_j4x2 | clip_n2 |
+|---|---|---|---|
+| Clip đạt, F1 | 0,753 | **0,827** | **0,863** |
+| Tìm được bao nhiêu clip đạt | 69,3% | **80,5%** | **87,3%** |
+| Clip cho đạt là đúng | 82,5% | 85,0% | 85,4% |
+| Clip đưa shop được chấm đạt | 69,9% | **72,0%** | **77,7%** |
+| Món có clip đạt trùng clip người chọn, tIoU ≥ 0,7 | 43,7% | 45,1% | **62,7%** |
+| Bắt cảnh thử món, tìm được | 74,2% | 72,6% | 67,0% (chắc chắn kém) |
+| Câu lạc đề, F1 | 0,307 | 0,306 | 0,232 (chắc chắn kém) |
+| Qua luật chọn | | **có** | không |
+
+- Phần hơn của `clip_j4x2` chỉ thấy qua giám khảo LLM; so với clip người chọn thì ngang `clip_j4`. Lượt chấm hai dùng chung
+  5 tiêu chí với giám khảo, nên một phần điểm tăng có thể do hỏi giống nhau.
+- Lượt chấm thêm tốn khoảng 0,0017 USD mỗi clip, chừng 0,1 USD mỗi giờ live. **Chưa chạy trong phòng live thật.**
+- Bật: `run_session.py --clip-prompt clip_j4x2`, hoặc `LIVECLIP_CLIP_PROMPT=clip_j4x2` khi chạy live. Test:
   `stream/test_clip_n2.py`.
 
 ## LLM chấm clip không suy nghĩ (27/11)

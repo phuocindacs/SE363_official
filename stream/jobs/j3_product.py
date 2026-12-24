@@ -8,7 +8,7 @@ Reads `live.products` (`close`, `final`) from Kafka. For each `(stream_id, produ
   4. Generates candidate 30-90s clips via `highlight/chon_hl.py` (`top_clips(..., 99, 0.3)`).
   5. Judges candidate clips via `highlight/cham_clip.py` (`clip_j2`, `thinking=minimal`) through `llm_gate`.
      LIVECLIP_CLIP_PROMPT=clip_n2 (24/12, default off) replaces steps 4-5 by `highlight/clip_n2.py`: clips cut where the
-     host starts and ends a point, two judging calls per clip.
+     host starts and ends a point, two judging calls per clip. clip_j4x2 = the clips of step 4, two judging calls each.
      With LIVECLIP_ITEMIZE=1 (18/12, default off), lists every item the host sold in the product's segment
      (`llm/khai_mon.py`, job `itemize`) alongside steps 3-5, so a product merged into another one still shows up.
   6. Selects shop clips via `chon_hl.shop_clips` and assembles results via `pipeline/product_result.build_product`.
@@ -297,17 +297,17 @@ def process_product_event(
     cmts_t = [t for t, _ in (ctx.get("comments_tv") or [])]
     cands = chon_hl.top_clips(utts, probs, cmts_t, segs, w, 99, 0.3)
 
-    # Step 4: LLM clip judging (clip_j2, thinking=minimal; clip_j4 or clip_n2 when LIVECLIP_CLIP_PROMPT says so)
+    # Step 4: LLM clip judging (clip_j2, thinking=minimal; clip_j4, clip_j4x2 or clip_n2 when LIVECLIP_CLIP_PROMPT says so)
     j_cfg = clip_cfg or common.get_active_model("prompt", "clip_judge")["params"]
-    use_n2 = j_cfg.get("prompt") == clip_n2.VERSION
-    cham_clip.PROMPT_VERSION = "clip_j4" if use_n2 else j_cfg.get("prompt") or "clip_j2"
+    two_calls = j_cfg.get("prompt") in clip_n2.VERSIONS
+    cham_clip.PROMPT_VERSION = "clip_j4" if two_calls else j_cfg.get("prompt") or "clip_j2"
     cham_clip.THINKING = j_cfg.get("thinking") or "minimal"
     if cham_clip.PROMPT_VERSION == "clip_j4":
         u["khac"] = cham_clip.off_topic_ids(utts, probs)
     la = _clip_args(j_cfg)
     judge_name = ev.get("name") or card_info.get("name") or ""
     judged: dict[str, dict] = {}
-    if gate is not None and cands and use_n2:
+    if gate is not None and cands and two_calls:
         def _ask(tag: str, prompt_txt: str) -> dict:
             body = providers.make_body(la, [{"role": "user", "content": prompt_txt}], max_tokens=8192)
             try:
@@ -319,7 +319,8 @@ def process_product_event(
             ans = llm_hl.parse(content)
             return {} if "raw" in ans else ans
 
-        cands, by_window = clip_n2.judge_product(u, segs, probs, cmts_t, w, judge_name, _ask)
+        cands, by_window = clip_n2.judge_product(u, segs, probs, cmts_t, w, judge_name, _ask,
+                                                 recut=j_cfg["prompt"] == clip_n2.VERSION)
         judged = {f"m{k_idx + 1:02d}__{a_}-{b_}": sc for (a_, b_), sc in by_window.items()}
     elif gate is not None and cands:
         def _judge_one(pair: tuple[int, int]):

@@ -164,6 +164,8 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    - Bản `clip_n2` (24/12, cũng mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_n2`. Cắt clip ở chỗ host mở và hết ý, chấm
      mỗi clip hai lượt, mỗi món thêm một lượt đánh dấu (`highlight/README.md`, mục "Bản clip_n2"). Các lượt này đều ghi
      trong nhật ký LLM với tên việc `clip_judge`. Chưa chạy trong phòng live thật.
+   - Bản `clip_j4x2` (24/12, cũng mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_j4x2`. Cắt như cũ, chấm mỗi clip hai lượt.
+     Đây là bản qua luật chọn trên tập kiểm tra (`highlight/README.md`, mục "Bản clip_j4x2"). Chưa chạy trong phòng live thật.
 9. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)

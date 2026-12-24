@@ -10,6 +10,9 @@ Với mỗi món:
    cả hai lượt cùng thấy.
 Lượt đánh dấu hỏng thì cắt như cũ; lượt chấm hai hỏng thì lấy điểm của clip_j4.
 
+Bản clip_j4x2 (24/12) bỏ bước 1 và 2: giữ cách cắt cũ, chỉ chấm hai lượt. Trên tập kiểm tra bản này qua luật chọn, còn
+clip_n2 thì không (highlight/README.md).
+
 Hệ số ở weights_n2.json, học trên tập phát triển (1.461 clip, 9 shop). Cần pha 3 nhóm.
 """
 from __future__ import annotations
@@ -25,6 +28,8 @@ import cham_clip as cc
 import chon_hl as hl
 
 VERSION = "clip_n2"
+TWO_CALLS = "clip_j4x2"  # cắt cũ, chấm hai lượt
+VERSIONS = (TWO_CALLS, VERSION)
 WEIGHTS = Path(__file__).with_name("weights_n2.json")
 PRICE, OFF = 1, 2  # thứ tự pha 3 nhóm: BAN, GIA_CHOT, KHAC
 
@@ -211,14 +216,15 @@ def cached_ask(la, folder: Path, prefix: str) -> Callable[[str, str], dict]:
 
 
 def judge_product(u: dict, segs: list[tuple[int, int]], probs: list[list[float]], cmts: list[float], w: dict, name: str,
-                  ask: Callable[[str, str], dict], workers: int = 4) -> tuple[list[tuple[int, int]], dict]:
+                  ask: Callable[[str, str], dict], workers: int = 4, recut: bool = True) -> tuple[list[tuple[int, int]], dict]:
     """Cắt và chấm mọi clip của một món. ask(mã lượt gọi, prompt) → JSON đã đọc, {} khi lỗi hay không đọc được.
+    recut=False (clip_j4x2): giữ cách cắt cũ, không gọi lượt đánh dấu.
     Trả (các cửa sổ clip theo hạng, {(a, b): điểm}); clip không chấm được thì không có trong dict."""
     pr, name = hard(probs), name or "(chưa rõ tên)"
     old = hl.top_clips(u["utts"], probs, cmts, segs, w, 99, 0.3)
     if not old:
         return [], {}
-    ans = ask("mark", mark_prompt(u, segs, name))
+    ans = ask("mark", mark_prompt(u, segs, name)) if recut else {}
     clips = cut(u, pr, segs, marks(ans, u, segs), len(old)) if ans else old
 
     def prompts(a: int, b: int) -> dict[str, str]:

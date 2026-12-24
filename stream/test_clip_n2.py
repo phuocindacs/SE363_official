@@ -1,4 +1,5 @@
-"""Tests for clip_n2 (24/12, off by default): clips cut where the host starts and ends a point, two judging calls per clip.
+"""Tests for clip_n2 and clip_j4x2 (24/12, off by default): two judging calls per clip; clip_n2 also cuts the clips where the
+host starts and ends a point.
 
 A made-up room (no real host words) and LLM answers written in advance: 0 API calls, no Postgres.
 
@@ -110,6 +111,18 @@ def test_failures() -> None:
     assert run("j4")[1] == {}
 
 
+def test_two_calls_only() -> None:
+    """clip_j4x2 = the formula's cuts, no marking call, the same level per clip as clip_n2 gives that clip."""
+    u, w, tags = room(), hl.load_weights(), []
+
+    def ask(tag: str, _p: str) -> dict:
+        tags.append(tag)
+        return FIRST if tag.startswith("j4") else SECOND
+    clips, sc = n2.judge_product(u, SEGS, PROBS, [], w, "", ask, recut=False)
+    assert clips == hl.top_clips(UTTS, PROBS, [], SEGS, w, 99, 0.3) and "mark" not in tags and len(tags) == 2 * len(clips)
+    assert sc == {(a, b): n2.merge(FIRST, SECOND, u, {"a": a, "b": b}, n2.hard(PROBS)) for a, b in clips}
+
+
 def run_j3(prompt: str) -> tuple[dict, dict]:
     count = {"mark": 0, "j4": 0, "second": 0, "j2": 0}
 
@@ -141,6 +154,9 @@ def test_j3() -> None:
     assert {50.0, 150.0} <= {c["start"] for c in res["clip_meta"]}  # the clips cut at the marks reach the shop
     assert all(c["status"] == c["scores"]["level"] for c in res["clip_meta"])
     json.dumps(res["clip_msgs"])  # goes to Kafka
+    res, n = run_j3("clip_j4x2")
+    assert n == {"mark": 0, "j4": clips, "second": clips, "j2": 0}, n
+    assert all(c["status"] == c["scores"]["level"] for c in res["clip_meta"])
     _, n = run_j3("clip_j2")
     assert n == {"mark": 0, "j4": 0, "second": 0, "j2": clips}, n
 
@@ -162,7 +178,7 @@ def test_offline_cache() -> None:
 
 
 if __name__ == "__main__":
-    for t in (test_frozen, test_cut, test_merge, test_levels, test_failures, test_j3, test_offline_cache):
+    for t in (test_frozen, test_cut, test_merge, test_levels, test_failures, test_two_calls_only, test_j3, test_offline_cache):
         t()
         print(f"  [PASS] {t.__name__}")
     print("OK")

@@ -78,7 +78,7 @@ def build_product(u: dict, k: int, segs: list[tuple[int, int]], probs: list[list
                   hl_mode: str = "formula", hl_ctx: dict | None = None, vpct=None,
                   clip_row_offset: int = 0, windows: list[tuple[int, int]] | None = None) -> dict:
     """Assemble summary row, clip rows, and post-processing jobs for product index `k` (0-based -> m01, m02...).
-    `windows`: candidate clips already cut, best first (clip_n2); None = the formula's top clips."""
+    `windows`: candidate clips already cut, best first (clip_n2, clip_j4x2); None = the formula's top clips."""
     utts = u["utts"]
     sid = u["stream_id"]
     ci = card_info or {}

@@ -362,9 +362,10 @@ def main() -> None:
                     help="tên món đưa LLM chấm clip: seg = tên ngắn của bước tách món (mặc định 27/11), card = tên thẻ")
     ap.add_argument("--clip-thinking", default="minimal", choices=["default", "minimal", "low"],
                     help="mức suy nghĩ của LLM chấm clip; minimal (mặc định 27/11) rẻ hơn ~4,5 lần, khớp người chấm ngang")
-    ap.add_argument("--clip-prompt", default="clip_j2", choices=["clip_j2", "clip_j4", "clip_n2"],
+    ap.add_argument("--clip-prompt", default="clip_j2", choices=["clip_j2", "clip_j4", "clip_j4x2", "clip_n2"],
                     help="clip_j4 (24/12): thêm nhãn \"có cảnh thử món\", chỉ trừ điểm câu lạc đề khi model pha cũng thấy "
-                         "lạc đề. clip_n2 (24/12): cắt clip ở chỗ trọn ý và chấm mỗi clip hai lượt. Cả hai cần --groups 3")
+                         "lạc đề. clip_j4x2 (24/12): cắt như cũ, chấm mỗi clip hai lượt. clip_n2 (24/12): thêm cắt clip ở chỗ "
+                         "trọn ý. Cả ba cần --groups 3")
     a = ap.parse_args()
     if a.clip_prompt != "clip_j2" and a.groups != "3":
         ap.error(f"--clip-prompt {a.clip_prompt} cần --groups 3")
@@ -420,16 +421,17 @@ def main() -> None:
         seg_name = products[k].get("name", "") if k < len(products) else ""
         card_name = (cards.get(k) or {}).get("name") or ""
         return (seg_name or card_name) if a.clip_name == "seg" else (card_name or seg_name)
-    if a.clips == "judged" and a.clip_prompt == "clip_n2":
+    if a.clips == "judged" and a.clip_prompt in ("clip_j4x2", "clip_n2"):
         import cham_clip  # noqa: E402
         import clip_n2  # noqa: E402
         cla = cham_clip.llm_hl.llm_args(a.clip_provider, cham_clip.MODEL)
         cla.thinking = a.clip_thinking
         for k in keys:
-            ask = clip_n2.cached_ask(cla, out / clip_n2.VERSION, f"m{k + 1:02d}_")
-            windows[k], got = clip_n2.judge_product(u, chon_hl.runs_of(lab, k), probs, cmts, w, clip_name(k), ask, 8)
+            ask = clip_n2.cached_ask(cla, out / a.clip_prompt, f"m{k + 1:02d}_")
+            windows[k], got = clip_n2.judge_product(u, chon_hl.runs_of(lab, k), probs, cmts, w, clip_name(k), ask, 8,
+                                                    recut=a.clip_prompt == clip_n2.VERSION)
             judged.update({f"m{k + 1:02d}__{a_}-{b_}": sc for (a_, b_), sc in got.items()})
-            print(f"  clip_n2 m{k + 1:02d}: {len(windows[k])} clip, chấm được {len(got)}", flush=True)
+            print(f"  {a.clip_prompt} m{k + 1:02d}: {len(windows[k])} clip, chấm được {len(got)}", flush=True)
     elif a.clips == "judged":  # mọi clip ứng viên của mọi món chấm một lượt (song song)
         import cham_clip  # noqa: E402
         jobs = []
