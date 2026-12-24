@@ -39,10 +39,12 @@ import khai_mon  # noqa: E402
 import llm_hl  # noqa: E402
 import product_result  # noqa: E402
 import providers  # noqa: E402
+import doc_pha  # noqa: E402  (model/doc_pha.py)
 import stack  # noqa: E402
 
 # Process-wide singletons
 _LGB_MODEL = None
+_GEM_MODEL = None
 _WEIGHTS = None
 _GATE: llm_gate.LLMGate | None = None
 
@@ -66,6 +68,34 @@ def get_lgb_model():
         _LGB_MODEL = stack.load_model(p)
         print(f"[J3] Loaded LightGBM model from {p}", flush=True)
     return _LGB_MODEL
+
+
+def phase_llm_enabled() -> bool:
+    """25/12: Gemini also reads the phase of every sentence (model/doc_pha.py) with LIVECLIP_PHASE_LLM=1. Off by
+    default: it adds about one small call per 40 sentences."""
+    return os.environ.get("LIVECLIP_PHASE_LLM", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def get_gem_model():
+    global _GEM_MODEL
+    if _GEM_MODEL is None:
+        _GEM_MODEL = stack.load_model(stack.GEM_MODEL)
+        print(f"[J3] Loaded LightGBM model from {stack.GEM_MODEL}", flush=True)
+    return _GEM_MODEL
+
+
+def read_phase_llm(gate, cfg: dict[str, Any], sid: str, shop: str, utts: list[dict], texts: dict[str, str],
+                   upto: int) -> dict[str, str]:
+    """{utt_id: 7-class phase} read by Gemini for the session's sentences up to index `upto`. Same account as the card
+    unless LIVECLIP_PHASE_LLM_PROVIDER is set."""
+    la = doc_pha.llm_args(os.environ.get("LIVECLIP_PHASE_LLM_PROVIDER", "").strip() or cfg.get("provider") or "kaggle",
+                          os.environ.get("LIVECLIP_PHASE_LLM_MODEL", "").strip() or "google/gemini-3-flash-preview")
+
+    def ask(text: str) -> str:
+        return doc_pha.answer_text(gate.call(la, None, doc_pha.body_for(la, text), job="phase_read", stream_id=sid))
+
+    clean = [stack.phase.clean_text(texts.get(u["utt_id"], "")) for u in utts]
+    return doc_pha.read_session(sid, utts, clean, upto, card.channel_of(sid), card.SHOP_BRAND.get(shop) or "", ask)
 
 
 def get_gate(dsn: str | None = None, cache_dir: Path | None = None) -> llm_gate.LLMGate:
@@ -146,8 +176,10 @@ def _pin_times_from_events(shop_events: list[dict]) -> list[float]:
 def refine_phase_lgb(lgb_model, utts: list[dict], texts: dict[str, str],
                      pb_probs: dict[str, list[float]], lab: list,
                      sid: str, comments_tv: list[tuple[float, str]],
-                     pin_times: list[float]) -> tuple[list[list[float]], dict[str, tuple[str, list[float]]]]:
-    """Run LightGBM stacking over sentences that have PhoBERT probs, using in-memory signals."""
+                     pin_times: list[float], read: dict[str, str] | None = None
+                     ) -> tuple[list[list[float]], dict[str, tuple[str, list[float]]]]:
+    """Run LightGBM stacking over sentences that have PhoBERT probs, using in-memory signals. `read` (25/12): phases
+    read by Gemini, needed by the model of get_gem_model(); only the sentences it has are returned as updated."""
     import numpy as np
 
     _ensure_g3()
@@ -169,9 +201,13 @@ def refine_phase_lgb(lgb_model, utts: list[dict], texts: dict[str, str],
     updated: dict[str, tuple[str, list[float]]] = {}
     if rs:
         feats = stack.unit_features(rs, pb_probs, comments_tv, pin_times, sg)
+        if read is not None:
+            doc_pha.add_features(feats, {f"{sid}/{uid}": p for uid, p in read.items()})
         x = np.array([[f[c] for c in meta["features"]] for f in feats], dtype=float)
         preds = booster.predict(x).tolist()
         for i, r, pr in zip(idx_with_pb, rs, preds):
+            if read is not None and r["utt_id"] not in read:
+                continue
             probs_out[i] = pr
             lbl = phases[max(range(len(pr)), key=pr.__getitem__)]
             updated[r["utt_id"]] = (lbl, [round(float(v), 5) for v in pr])
@@ -278,6 +314,12 @@ def process_product_event(
         it_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         it_fut = it_pool.submit(gate.call, ia, None, it_body, job="itemize", stream_id=sid)
 
+    # Step 2c (25/12): Gemini reads the phase of the session's sentences up to this product's last one, meanwhile
+    ph_fut, ph_pool = None, None
+    if gate is not None and lgb_model is not None and phase_llm_enabled():
+        ph_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        ph_fut = ph_pool.submit(read_phase_llm, gate, c_cfg, sid, u["shop"], utts, texts, max(b for _, b in segs))
+
     card_info: dict[str, Any] = {}
     if gate is not None:
         try:
@@ -323,6 +365,18 @@ def process_product_event(
                     print(f"[J3] clip judge error {sid} {pcode}: {ex}", flush=True)
 
     items = _itemize_result(it_fut, it_pool, utts, texts, line_utts, sid, pcode)
+
+    # 25/12: sentence phases also use what Gemini read. Clips keep the probs above: the clip formula was set on them and
+    # did not get better with these phases (train + dev).
+    if ph_fut is not None:
+        try:
+            _, better = refine_phase_lgb(get_gem_model(), utts, texts, ctx["pb_probs"], lab, sid,
+                                         ctx.get("comments_tv") or [], ctx.get("pin_times") or [], ph_fut.result())
+            phase_updates = {**phase_updates, **better}
+        except Exception as ex:  # noqa: BLE001
+            print(f"[J3] phase read error {sid} {pcode}: {ex}", flush=True)
+        finally:
+            ph_pool.shutdown(wait=False)
 
     # Step 5 & 6: Shop clip selection & build_product
     viewers = ctx.get("viewers") or []

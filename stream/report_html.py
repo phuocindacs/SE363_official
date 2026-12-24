@@ -36,7 +36,8 @@ import common  # noqa: E402
 LEVEL_VN = {"dat": "Đạt", "tam": "Tạm", "khong": "Chưa đạt"}
 CHOICE_VN = {"keep": "Giữ", "drop": "Bỏ"}
 SOURCE_VN = {"live": "live thật", "replay": "phát lại", "file": "video có sẵn", "upload": "video tải lên"}
-JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip", "itemize": "Khai món trong đoạn"}
+JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip", "itemize": "Khai món trong đoạn",
+          "phase_read": "Đọc pha"}
 # 17/12: card v7 also lists every price the host said for the product (`prices`: {gia, loai, cau}). The sale price is
 # one pick among them, and the pick changes between LLM calls: on the held-out test (whole chain, 18 priced products,
 # 5 calls) the labeled price was the sale price on 10-12 products but somewhere on the card (sale price or this list)

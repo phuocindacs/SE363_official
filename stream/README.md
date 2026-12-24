@@ -157,7 +157,15 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    - Phòng live thật `tt_cool.coolmate_20261221_0345` (15 phút): 3 món, 3 lượt khai, 0 lỗi, 0,006 USD. Báo cáo hiện mục
      này ở 2 món; đoạn set bộ có thêm "áo khoác gió mã 3" host bán lẻ ngay trong đoạn.
    - Lỗi hay câu trả lời hỏng thì món chỉ không có danh sách; thẻ và clip không đổi.
-8. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
+8. Gemini đọc thêm pha (25/12, mặc định tắt): đặt `LIVECLIP_PHASE_LLM=1` trong `docker/.env` rồi tạo lại container
+   `spark`. Khi một món bán xong, J3 nhờ Gemini đọc pha của các câu tới lúc đó, mỗi lượt 40 câu (`model/doc_pha.py`, job
+   `phase_read` trong `llm_calls`), rồi LightGBM ghép với PhoBERT (`model/stack_g3_gem.*`).
+   - Tập kiểm tra giữ riêng: macro-F1 3 nhóm 0,815 → 0,84 (3 lần đọc: 0,842; 0,839; 0,841). Số đầy đủ ở `model/README.md`.
+   - Chỉ nhãn pha của câu đổi. Thẻ món và clip giữ nguyên, vì công thức chọn clip không tốt lên theo pha mới.
+   - Chạy song song với thẻ và chấm clip; khúc đã đọc không hỏi lại. Tốn khoảng 0,06 USD mỗi 1.000 câu.
+   - Lượt gọi lỗi thì câu giữ pha của model thường. `LIVECLIP_PHASE_LLM_PROVIDER` trống thì theo thẻ món.
+   - Mới kiểm bằng `stream/test_pha_gemini.py` và một lượt gọi thật, chưa chạy trong phòng live.
+9. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)
 

@@ -22,6 +22,9 @@ LightGBM học trên xác suất PhoBERT + những thứ PhoBERT không thấy. 
 Mọi đặc trưng chỉ dùng thông tin có trước hay trong câu, trừ 3 câu sau (PhoBERT ctx2 cũng đọc 2 câu sau) và vị trí
 trong món (có sau khi bán xong món, đúng lúc pipeline chốt highlight và thẻ).
 
+Thêm `--gem data/phase/gemini_pha` (25/12) thì có thêm bộ G: pha Gemini 3 Flash đọc cho câu, 2 câu trước và 2 câu sau
+(`model/doc_pha.py`). Model lưu ở model/stack_g3_gem.*, chỉ dùng khi bật LIVECLIP_PHASE_LLM=1.
+
 Chọn trên train: CV bỏ từng shop ra trên train + dev (12 shop), macro-F1 gộp mọi câu, so với PhoBERT (argmax) trên
 cùng câu, khoảng tin cậy theo phiên. Test chạy một lần với bộ và số vòng đã chọn; mốc so sánh là trung bình 5 model
 PhoBERT trên test (cùng đầu vào). Kết quả ghi vào data/phase_runs/<run>/stack/.
@@ -193,7 +196,7 @@ def build(data: dict[str, list[dict]], probs: dict[str, list[float]]) -> tuple[l
             signals[sid] = session_signals(sid)
         for r, f in zip(rs, unit_features(rs, probs, *signals[sid], seg_labels(unit))):
             out.append({"id": r["id"], "part": r["part"], "shop": r["shop"], "stream_id": r["stream_id"],
-                        "phase": r["phase"], **f})
+                        "unit": unit, "phase": r["phase"], **f})
     names = [k for k in out[0] if k[:2] in {f"{x}_" for x in SETS}]
     covered = sum(1 for f in out if not math.isnan(f["F_in"]))
     print(f"Features: {len(out)} sentences, {len(names)} features; segmentation covers {covered} sentences "
@@ -203,7 +206,7 @@ def build(data: dict[str, list[dict]], probs: dict[str, list[float]]) -> tuple[l
 
 
 def cols(names: list[str], upto: str) -> list[str]:
-    keep = SETS[:SETS.index(upto) + 1]
+    keep = SETS[:SETS.index(upto) + 1] + "G"  # G chỉ có khi chạy với --gem
     return [n for n in names if n[0] in keep]
 
 
@@ -262,19 +265,28 @@ def per_class(rows: list[dict], pred: list[str]) -> str:
 
 # ---------------------------------------------------------------- lệnh
 
-def load(run_name: str):
+def load(run_name: str, gem: Path | None = None):
     run = Path(run_name) if Path(run_name).is_absolute() else RUNS / run_name
     data = phase.read_split(SPLIT)
     if phase.PHASES != ["BAN", "GIA_CHOT", "KHAC"]:
         sys.exit(f"{SPLIT} is not the 3-group split: {phase.PHASES}")
     feats, names = build(data, read_probs(run))
+    if gem:
+        import doc_pha
+        labels, by_unit = doc_pha.load_labels(Path(gem)), collections.defaultdict(list)
+        for f in feats:  # build xếp câu theo giờ trong từng cửa sổ
+            by_unit[f["unit"]].append(f)
+        for fs in by_unit.values():
+            doc_pha.add_features(fs, labels)
+        names = names + doc_pha.FEATURES
+        print(f"Gemini phases: {sum(f['id'] in labels for f in feats)}/{len(feats)} sentences")
     out = run / "stack"
     out.mkdir(parents=True, exist_ok=True)
     return feats, names, out
 
 
 def cmd_cv(args) -> None:
-    feats, names, out = load(args.run)
+    feats, names, out = load(args.run, getattr(args, "gem", None))
     rows = [f for f in feats if f["part"] in ("train", "dev")]
     shops = sorted({f["shop"] for f in rows})
     base = [argmax([f["A_p0"], f["A_p1"], f["A_p2"]]) for f in rows]
@@ -308,7 +320,7 @@ def cmd_cv(args) -> None:
 
 
 def cmd_test(args) -> None:
-    feats, names, out = load(args.run)
+    feats, names, out = load(args.run, getattr(args, "gem", None))
     train = [f for f in feats if f["part"] in ("train", "dev")]
     test = [f for f in feats if f["part"] == "test"]
     fs = cols(names, args.set)
@@ -351,12 +363,13 @@ def cmd_test(args) -> None:
 
 
 MODEL = HERE / "stack_g3.json"  # model dùng trong pipeline: stack_g3.txt (LightGBM) + stack_g3.json (bộ đặc trưng)
+GEM_MODEL = HERE / "stack_g3_gem.json"  # 25/12: có thêm bộ G (--gem)
 
 
 def cmd_save(args) -> None:
     """Train model cuối trên cả train + dev (giống `test`), lưu cho pipeline, và ghi dự đoán test dạng pred_*.jsonl
     (runs/stack<bộ><vòng>_s1/) để highlight/chon_hl.py đọc như một lần chạy PhoBERT."""
-    feats, names, out = load(args.run)
+    feats, names, out = load(args.run, getattr(args, "gem", None))
     train = [f for f in feats if f["part"] in ("train", "dev")]
     test = [f for f in feats if f["part"] == "test"]
     fs = cols(names, args.set)
@@ -364,14 +377,17 @@ def cmd_save(args) -> None:
     probs = fit_predict(train, test, fs, args.rounds, boosters)
     # 8/12: --out ghi ra chỗ khác (DAG Airflow offline_train_phase lưu bản ứng viên trong thư mục lần chạy, không đè
     # model/stack_g3.* đang chạy; bật bằng stream/registry.py activate)
-    dest = Path(args.out).resolve() if getattr(args, "out", None) else MODEL
+    gem = getattr(args, "gem", None)
+    dest = Path(args.out).resolve() if getattr(args, "out", None) else GEM_MODEL if gem else MODEL
     dest.parent.mkdir(parents=True, exist_ok=True)
     boosters[0].save_model(str(dest.with_suffix(".txt")))
     meta = {"run": args.run, "set": args.set, "rounds": args.rounds, "features": fs, "phases": phase.PHASES,
             "params": PARAMS, "trained_on": len(train), "phobert": "mean of runs/g3oof_f*", "segmentation": SEG.name,
-            "split": str(SPLIT.relative_to(ROOT)) if SPLIT.is_relative_to(ROOT) else str(SPLIT)}
+            "split": SPLIT.relative_to(ROOT).as_posix() if SPLIT.is_relative_to(ROOT) else str(SPLIT)}
+    if gem:
+        meta["gemini"] = "model/doc_pha.py"
     dest.write_text(json.dumps(meta, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    d = RUNS / args.run / "runs" / f"stack{args.set}{args.rounds}_s1"
+    d = RUNS / args.run / "runs" / f"stack{args.set}{args.rounds}{'gem' if gem else ''}_s1"
     d.mkdir(parents=True, exist_ok=True)
     with (d / "pred_test.jsonl").open("w", encoding="utf-8") as fo:
         for f, p in zip(test, probs):
@@ -442,7 +458,7 @@ def sign_p(wins: int, losses: int) -> float:
 def cmd_check(args) -> None:
     """Có hơn đều không: từng shop trong CV (train + dev) và từng cửa sổ test (từ file dự đoán đã ghi, không chạy
     lại test)."""
-    feats, names, out = load(args.run)
+    feats, names, out = load(args.run, getattr(args, "gem", None))
     rows = [f for f in feats if f["part"] in ("train", "dev")]
     fs = cols(names, args.set)
     lines = [f"== Check set {args.set}, {args.rounds} rounds, run {args.run}", "",
@@ -532,6 +548,9 @@ def main() -> None:
     p.add_argument("--set", required=True, choices=list(SETS))
     p.add_argument("--rounds", type=int, required=True)
     p.add_argument("--ref-run", default="20261124_0252")
+    for name in ("cv", "test", "save", "check"):
+        sub.choices[name].add_argument("--gem", type=Path,
+                                       help="thư mục pha Gemini đọc (model/doc_pha.py run): thêm bộ G")
     args = ap.parse_args()
     global SPLIT
     SPLIT = ROOT / args.split if not Path(args.split).is_absolute() else Path(args.split)
