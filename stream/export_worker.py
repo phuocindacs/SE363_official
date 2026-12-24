@@ -75,17 +75,23 @@ def is_superseded(dsn: str, msg: dict[str, Any]) -> bool:
         return False
 
 
+END_SLACK_S = 5.0  # the last sentence may end a little after the last frame (25/12: 0.6 s in a real room)
+
+
 def wait_for_part(session_dir: Path, end_s: float, timeout_s: float = 330.0, poll_s: float = 5.0) -> bool:
-    """Wait until `parts.csv` covers `end_s` (for live 5-min chunked recording)."""
+    """Wait until `parts.csv` covers `end_s` (for live 5-min chunked recording). A room whose recording has finished
+    gets no more parts, so its last clip is cut up to the last frame instead of waiting and being dropped."""
     parts_csv = session_dir / "parts.csv"
     deadline = time.time() + timeout_s
     while time.time() <= deadline:
+        # collect_live writes meta.json after the last part is in parts.csv, so look at it before reading the parts
+        slack = END_SLACK_S if (session_dir / "meta.json").exists() else 0.5
         if parts_csv.exists():
             rows = hau_ky._read_parts(parts_csv)
             if rows:
                 base = rows[0][1]
                 covered = rows[-1][2] - base
-                if covered >= end_s - 0.5:
+                if covered >= end_s - slack:
                     return True
         time.sleep(poll_s)
     return False
