@@ -194,6 +194,12 @@ body.empty .watch { grid-template-columns: minmax(0, 880px); justify-content: ce
 .uses { margin-top: 8px; display: grid; gap: 2px; color: var(--ink); font-size: 14px; }
 .uses li::before { content: "•"; color: var(--ink-3); margin-right: 8px; }
 .uses .unheard { color: var(--ink-3); }
+.also { margin-top: 10px; padding: 8px 12px; border-left: 3px solid var(--warn); background: var(--surface); border-radius: 6px; font-size: 13.5px; }
+.also p { font-weight: 600; }
+.also-more { margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+.also-more summary { cursor: pointer; width: fit-content; color: var(--blue); }
+.also-more ul { margin-top: 6px; display: grid; gap: 2px; }
+.kind { font-size: 12px; color: var(--ink-3); }
 .prices { margin-top: 8px; font-size: 13px; color: var(--ink-2); }
 .prices summary { cursor: pointer; width: fit-content; color: var(--blue); }
 .prices ul { margin-top: 6px; display: grid; gap: 4px; }

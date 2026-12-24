@@ -1,5 +1,5 @@
 """Tests for the itemize pass (18/12): J3 lists every item the host sold in a product's segment (`llm/khai_mon.py`,
-prompt khai_v6, job `itemize`), stores it in `cards.items`, and the HTML report shows it under the card.
+prompt khai_v6, job `itemize`), stores it in `cards.items`, and the HTML report and the room page show it under the card.
 
 A made-up room (no real host words) and LLM answers written in advance: 0 API calls, no Postgres.
 
@@ -306,6 +306,32 @@ def test_report(res):
           "JSON string; appendix line only when shown")
 
 
+def test_page(res):
+    """25/12: the room page gets the same list as the report, and nothing when there is nothing to add."""
+    try:
+        sys.path.insert(0, str(ROOT / "stream" / "api"))
+        import server
+    except ImportError as ex:
+        print(f"  [SKIP] room page: {ex}")
+        return
+    row = {"version": 1, "status": "closed", "opened_t": 1.0}
+    rows = [{**row, "product": "m01", "items": list(reversed(res["items"]))}, {**row, "product": "m02", "items": None},
+            {**row, "product": "m03", "items": [{"ten": "Áo gió", "loai": "mon_chinh", "t": 5.0}]}]
+    sqls, real = [], server.q
+    server.q = lambda sql, *_a: sqls.append(sql) or (rows if "FROM products p" in sql else [])
+    try:
+        got = {p["product"]: p["items"] for p in server.products("room")}
+    finally:
+        server.q = real
+    check("c.items" in sqls[0], "the page query reads items")
+    check([x["ten"] for x in got["m01"]] == [x["ten"] for x in R.segment_items({"items": res["items"]})], got["m01"])
+    check(len(got["m01"]) == 3 and got["m02"] == [] and got["m03"] == [], got)
+    js = (ROOT / "stream" / "web" / "app.js").read_text(encoding="utf-8")
+    kinds = js.split("const ITEM_KIND = {", 1)[1].split("}", 1)[0]
+    check(all(k in kinds for k in khai_mon.KINDS if k not in ("mon_chinh", "mon_rieng")), "every kind has a name")
+    print("  [PASS] room page: same items as the report, empty for a lone main item or no items")
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -315,6 +341,7 @@ def main():
     res = test_j3_itemize()
     test_persist_and_load(res)
     test_report(res)
+    test_page(res)
     print("OK")
 
 
