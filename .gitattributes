@@ -2,4 +2,4 @@
 # Tân 29/11: CRLF made stream/run_spark_jobs.sh fail ("pipefail: invalid option") and LightGBM fail ("Model format error").
 *.sh text eol=lf
 *.Dockerfile text eol=lf
-model/stack_g3.txt text eol=lf
+model/stack_g3*.txt text eol=lf
