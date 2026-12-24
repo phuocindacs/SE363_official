@@ -93,7 +93,8 @@ def load(dsn: str | None, sid: str) -> dict:
         prods = [p for p in _rows(cur) if p["status"] != "dropped"]
         cur.execute("""
             SELECT product, version, seg_no, rank, status, "start", "end", why, flags, lufs_before, file, export_error,
-                   shop_choice, viewers_avg
+                   shop_choice, viewers_avg,
+                   COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on
             FROM clips WHERE stream_id = %s
             ORDER BY product, seg_no, CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
         clips = _rows(cur)
@@ -354,6 +355,7 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
                 f"<div class='clip'>{pic}<div><div class='lv {e(c['status'])}'>{e(LEVEL_VN.get(c['status'], c['status']))}"
                 f"<span class='mute'> · lần bán {c['seg_no']} · {tc(c['start'])}–{tc(c['end'])}, "
                 f"{round(float(c['end']) - float(c['start']))} giây</span>"
+                + (" <span class='try'>có cảnh thử món</span>" if c.get("try_on") else "")
                 + (f" <span class='pick'>Shop: {e(choice)}</span>" if choice else "") + "</div>"
                 f"<p>{e(c.get('why') or '')}</p>"
                 + (f"<p class='mute small'>Lưu ý kỹ thuật: {e(flags)}</p>" if flags else "")
@@ -422,6 +424,7 @@ th{font-size:12px;color:#5d6470;font-weight:600}.num{text-align:right;font-varia
 .clip img,.noimg{width:96px;aspect-ratio:9/16;object-fit:cover;border-radius:8px;display:block;background:#1d2128}
 .noimg{color:#9aa1ad;font-size:11px;display:grid;place-items:center;text-align:center}
 .lv{font-weight:700}.lv.dat{color:#157a46}.lv.tam{color:#a86200}.lv.khong{color:#8b929e}.pick{font-size:12px;margin-left:6px}
+.try{font-size:12px;margin-left:6px;padding:1px 7px;border-radius:9px;background:#e8f0fe;color:#1a56b0;font-weight:600}
 details{margin-top:10px}summary{cursor:pointer;color:#5d6470;font-size:13px}.cmts{list-style:none;padding:0;margin:6px 0;font-size:13px}
 .cmts li{padding:2px 0}.cmts .t{display:inline-block;width:52px}.appendix{margin-top:36px;border-top:1px solid #e2e5ea;padding-top:14px}
 @media print{body{margin:0;max-width:none}a{color:inherit;text-decoration:none}details{display:block}details>summary{list-style:none}

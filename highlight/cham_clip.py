@@ -46,7 +46,8 @@ PAGE = ROOT / "handoff" / "cham_clip.html"
 MANIFEST = ROOT / "data" / "manifest.csv"
 MODEL = "google/gemini-3-flash-preview"
 PROMPT_VERSION = "clip_j2"  # 26/11: j2 thành mặc định (bắt trích câu làm bằng chứng, code tự ra điểm); j1, j3 qua --prompt
-PROMPTS = ("clip_j1", "clip_j2", "clip_j3")
+PROMPTS = ("clip_j1", "clip_j2", "clip_j3", "clip_j4")
+EVIDENCE_PROMPTS = ("clip_j2", "clip_j3", "clip_j4")  # LLM chỉ ra câu làm bằng chứng, code tính điểm (derive)
 # --thinking. 27/11: mặc định minimal (Gemini 3 Flash gần như không suy nghĩ), rẻ hơn ~4,5 lần, khớp Tân ngang bản
 # suy nghĩ (highlight/README.md); kết quả bản suy nghĩ cũ ở thư mục clip_judge_clip_j2 (--thinking default)
 THINKING = "minimal"
@@ -138,6 +139,43 @@ JUDGE3 = (JUDGE2.replace(_J2_LACDE, _J3_LACDE).replace(_J2_MOKET, _J3_MOKET)
 assert JUDGE3.count("KHÔNG tính là lạc đề") == 1 and JUDGE3.count('"giua_chung"') == 2 and "mo_tron" not in JUDGE3
 
 
+# clip_j4 (24/12) = clip_j2 + 2 chỗ, vẫn một lượt gọi mỗi clip:
+# - hỏi thêm câu host đang thử món ("canh_thu"), đặt SAU CÙNG để không kéo câu trả lời của các mục khác. Chỉ để gắn
+#   nhãn "có cảnh thử món", không cộng điểm;
+# - LLM hay kể câu kêu chốt, câu giá, câu tư vấn là lạc đề. Code chỉ giữ câu lạc đề mà model pha (3 nhóm) cũng xếp vào
+#   nhóm KHAC (keep_off_topic).
+# Mặc định vẫn là clip_j2; bật bằng LIVECLIP_CLIP_PROMPT=clip_j4 (live) hay --clip-prompt clip_j4 (run_session.py).
+_J4_THU = ('- "canh_thu": mã MỌI câu host nói trong lúc đang thao tác thử món trên camera: thoa, quẹt, bóp ra tay, lau, '
+           'xịt, mặc / đeo thử, nấu, bấm nút, mở nắp, tháo lắp. Không cần nói kết quả. Không có thì [].')
+_J2_CUOI, _J2_WHY = "\n\nTrả lời đúng một đối tượng json", '"why": "một câu ngắn"'
+JUDGE4 = (JUDGE2.replace(_J2_CUOI, "\n" + _J4_THU + _J2_CUOI)
+          .replace(_J2_WHY, _J2_WHY + ', "canh_thu": ["s0015"]'))
+assert JUDGE4.count('"canh_thu"') == 2
+JUDGES = {"clip_j2": JUDGE2, "clip_j3": JUDGE3, "clip_j4": JUDGE4}
+
+
+def off_topic_ids(utts: list[dict], probs: list[list[float]]) -> set[str]:
+    """Mã các câu model pha xếp vào nhóm KHAC (pha 3 nhóm; bằng điểm nhau thì tính là KHAC)."""
+    if "KHAC" not in hl.PHASES:
+        sys.exit("clip_j4 cần pha 3 nhóm (BAN / GIA_CHOT / KHAC)")
+    k = hl.PHASES.index("KHAC")
+    return {x["utt_id"] for x, p in zip(utts, probs) if p[k] >= max(p)}
+
+
+def keep_off_topic(ans: dict, khac: set[str]) -> dict:
+    """Bỏ khỏi "lac_de" những câu model pha không xếp vào nhóm KHAC."""
+    ld = ans.get("lac_de")
+    code = lambda x: str((x.get("cau") if isinstance(x, dict) else x) or "").strip()  # noqa: E731
+    return {**ans, "lac_de": [x for x in ld if code(x) in khac] if isinstance(ld, list) else []}
+
+
+def derive(ans: dict, u: dict, c: dict) -> dict:
+    """Điểm của một clip theo PROMPT_VERSION đang dùng. clip_j4 cần u["khac"] (off_topic_ids)."""
+    if PROMPT_VERSION == "clip_j4":
+        ans = keep_off_topic(ans, u["khac"])
+    return derive_j2(ans, u, c)
+
+
 def derive_j2(ans: dict, u: dict, c: dict) -> dict:
     """Điểm 5 tiêu chí tính từ bằng chứng của clip_j2, theo đúng chữ của thang điểm. Mã câu ngoài clip bị bỏ."""
     utts = u["utts"]
@@ -177,7 +215,8 @@ def derive_j2(ans: dict, u: dict, c: dict) -> dict:
     return {"c1": c1, "c2": c2, "c3": c3, "c4": c4, "c5": c5, "why": str(ans.get("why") or "")[:300],
             "evidence": {"ten": ten, "ten_s": round(off(ten), 1) if ten else None, "ma": ma, "cong_dung": cd,
                          "thu": ok(ans.get("thu")), "lac_de": ld, "lac_de_s": round(off_s, 1),
-                         "mo_tron": tron[0], "ket_tron": tron[1], "gia": gia, "uu_dai_chot": deal}}
+                         "mo_tron": tron[0], "ket_tron": tron[1], "gia": gia, "uu_dai_chot": deal,
+                         **({"canh_thu": many(ans.get("canh_thu"))} if "canh_thu" in ans else {})}}
 
 
 def clip_lines2(u: dict, c: dict, around: int = 3, cap: int = 80) -> str:
@@ -222,6 +261,14 @@ def setup(side: str) -> None:
         hl.PHASE_CFG = hl.G3_CFG
 
 
+def unit_probs(u: dict, probs: dict | None) -> list[list[float]]:
+    """Xác suất pha từng câu: pha máy đoán (tập test) hay pha theo nhãn (probs = None)."""
+    if probs is None:
+        return hl.gold_probs(u["utts"])
+    uniform = [1 / len(hl.PHASES)] * len(hl.PHASES)
+    return [probs.get(f"{u['stream_id']}/{x['utt_id']}", uniform) for x in u["utts"]]
+
+
 def all_clips(side: str) -> list[dict]:
     setup(side)
     w = hl.load_weights()
@@ -230,11 +277,7 @@ def all_clips(side: str) -> list[dict]:
     out = []
     for u in hl.units_of(side):
         utts = u["utts"]
-        if probs is None:
-            pr = hl.gold_probs(utts)
-        else:
-            uniform = [1 / len(hl.PHASES)] * len(hl.PHASES)
-            pr = [probs.get(f"{u['stream_id']}/{x['utt_id']}", uniform) for x in utts]
+        pr = unit_probs(u, probs)
         cm = hl.comments_of(u["stream_id"])
         for prod, segs in hl.gold_products(u):
             clips = hl.top_clips(utts, pr, cm, segs, w, 99, 0.3)
@@ -315,8 +358,8 @@ def judged(model: str = MODEL) -> dict[str, dict]:
 
 def clip_prompt(u: dict, c: dict) -> str:
     name = c.get("name") or "(chưa rõ tên)"
-    if PROMPT_VERSION in ("clip_j2", "clip_j3"):
-        return (JUDGE3 if PROMPT_VERSION == "clip_j3" else JUDGE2).format(name=name, lines=clip_lines2(u, c))
+    if PROMPT_VERSION in EVIDENCE_PROMPTS:
+        return JUDGES[PROMPT_VERSION].format(name=name, lines=clip_lines2(u, c))
     return JUDGE.format(name=name, lines=clip_lines(u, c))
 
 
@@ -327,8 +370,11 @@ def judge_jobs(jobs: list[tuple[str, dict, dict]], la, folder: Path, label: str 
     out, todo = {}, []
     for cid, u, c in jobs:
         body = providers.make_body(la, [{"role": "user", "content": clip_prompt(u, c)}], max_tokens=8192)
-        digest = hashlib.sha256((PROMPT_VERSION + json.dumps({k: v for k, v in body.items() if k != "max_tokens"},
-                                sort_keys=True, ensure_ascii=False)).encode()).hexdigest()[:16]
+        text = PROMPT_VERSION + json.dumps({k: v for k, v in body.items() if k != "max_tokens"},
+                                           sort_keys=True, ensure_ascii=False)
+        if PROMPT_VERSION == "clip_j4":  # điểm còn tuỳ pha của câu: pha đổi thì chấm lại
+            text += "|" + ",".join(x["utt_id"] for x in u["utts"][c["a"]:c["b"] + 1] if x["utt_id"] in u["khac"])
+        digest = hashlib.sha256(text.encode()).hexdigest()[:16]
         path = folder / f"{cid}.json"
         if path.exists():
             old = json.loads(path.read_text(encoding="utf-8"))
@@ -353,9 +399,9 @@ def judge_jobs(jobs: list[tuple[str, dict, dict]], la, folder: Path, label: str 
                 print(f"  error: {e}", flush=True)
                 continue
             content = ((((data or {}).get("choices") or [{}])[0].get("message")) or {}).get("content") or ""
-            if PROMPT_VERSION in ("clip_j2", "clip_j3"):
+            if PROMPT_VERSION in EVIDENCE_PROMPTS:
                 ans = llm_hl.parse(content)
-                scores = derive_j2(ans, u, c) if "raw" not in ans else {}
+                scores = derive(ans, u, c) if "raw" not in ans else {}
             else:
                 scores = parse_scores(content)
             bad += not scores
@@ -383,7 +429,13 @@ def cmd_judge(args) -> None:
     if args.part:  # "k/n": every n-th clip from k, to split one run across several proxy accounts
         k, n = (int(x) for x in args.part.split("/"))
         clips = clips[k - 1::n]
+    if PROMPT_VERSION == "clip_j4":
+        setup(args.side)
     units = {u["unit"]: u for u in hl.units_of(args.side)}
+    if PROMPT_VERSION == "clip_j4":
+        probs = hl.phobert_probs("test") if args.side == "test" else None
+        for u in units.values():
+            u["khac"] = off_topic_ids(u["utts"], unit_probs(u, probs))
     if NAMES:  # tên thẻ: data/llm/<NAMES>/<unit>__<product_id>.json; món chưa có thẻ thì giữ tên nhãn
         for c in clips:
             f = card.OUT / NAMES / f"{c['unit']}__{c['product_id']}.json"

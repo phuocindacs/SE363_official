@@ -221,6 +221,7 @@ body.empty .watch { grid-template-columns: minmax(0, 880px); justify-content: ce
 .d-head b { margin-right: 6px; }
 .lvl-dat { color: var(--ok); } .lvl-tam { color: var(--warn); } .lvl-khong { color: var(--ink-3); }
 .d-why { font-size: 14.5px; }
+.d-try { font-size: 12.5px; font-weight: 600; color: var(--ink-2, #44506a); border: 1px solid currentColor; border-radius: 9px; padding: 0 7px; margin-left: 4px; white-space: nowrap; }
 .d-flags { font-size: 12.5px; color: var(--warn); }
 .d-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .d-actions button, .d-actions a { height: 34px; display: inline-flex; align-items: center; padding: 0 16px; border: 0; border-radius: 999px; background: var(--surface); text-decoration: none; color: inherit; font-weight: 500; }

@@ -157,7 +157,11 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    - Phòng live thật `tt_cool.coolmate_20261221_0345` (15 phút): 3 món, 3 lượt khai, 0 lỗi, 0,006 USD. Báo cáo hiện mục
      này ở 2 món; đoạn set bộ có thêm "áo khoác gió mã 3" host bán lẻ ngay trong đoạn.
    - Lỗi hay câu trả lời hỏng thì món chỉ không có danh sách; thẻ và clip không đổi.
-8. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
+8. Chấm clip bản `clip_j4` (24/12, mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_j4` trong `docker/.env` rồi tạo lại
+   container `spark`. Vẫn một lượt Gemini mỗi clip như `clip_j2`, thêm hai chỗ (`highlight/README.md`, mục "Chấm clip
+   bản clip_j4"): gắn nhãn "có cảnh thử món" trên trang và báo cáo, và chỉ trừ điểm câu lạc đề khi model pha cũng xếp
+   câu đó vào nhóm KHAC. Chưa chạy trong phòng live thật.
+9. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)
 

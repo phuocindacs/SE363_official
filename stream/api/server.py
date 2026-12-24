@@ -136,7 +136,7 @@ def products(sid: str) -> list[dict]:
     clips = q("""
         SELECT clip_id, version, product, "start", "end", seg_no, rank, status, intro, deal, why, flags,
                lufs_before, lufs_after, file, export_error, shop_choice, viewers_avg, viewers_pct, created_at,
-               exported_at
+               exported_at, COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on
         FROM clips WHERE stream_id = %s
         ORDER BY product, seg_no, CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
     by: dict[tuple, list] = {}

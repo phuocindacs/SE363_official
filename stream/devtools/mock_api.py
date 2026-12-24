@@ -141,6 +141,7 @@ def product_rows(sid: str) -> list[dict]:
                 continue
             d["clips"].append({"clip_id": cid, "version": 1, "product": p["product"], "start": a, "end": b, "seg_no": 1,
                                "rank": 1, "status": lvl, "intro": True, "deal": True, "why": why, "flags": [],
+                               "try_on": "demo" in why,
                                "file": f"stream/clips/{cid}.mp4", "export_error": "", "shop_choice": choice,
                                "url": f"/media/clips/{cid}.mp4", "thumb": f"/media/clips/{cid}.jpg"})
         rows.append(d)

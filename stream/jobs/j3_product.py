@@ -294,10 +294,12 @@ def process_product_event(
     cmts_t = [t for t, _ in (ctx.get("comments_tv") or [])]
     cands = chon_hl.top_clips(utts, probs, cmts_t, segs, w, 99, 0.3)
 
-    # Step 4: LLM clip judging (clip_j2, thinking=minimal)
+    # Step 4: LLM clip judging (clip_j2, thinking=minimal; clip_j4 when LIVECLIP_CLIP_PROMPT says so)
     j_cfg = clip_cfg or common.get_active_model("prompt", "clip_judge")["params"]
     cham_clip.PROMPT_VERSION = j_cfg.get("prompt") or "clip_j2"
     cham_clip.THINKING = j_cfg.get("thinking") or "minimal"
+    if cham_clip.PROMPT_VERSION == "clip_j4":
+        u["khac"] = cham_clip.off_topic_ids(utts, probs)
     la = _clip_args(j_cfg)
     judge_name = ev.get("name") or card_info.get("name") or ""
     judged: dict[str, dict] = {}
@@ -310,7 +312,7 @@ def process_product_event(
             resp = gate.call(la, None, body, job="clip_judge", stream_id=sid)
             content = ((((resp or {}).get("choices") or [{}])[0].get("message")) or {}).get("content") or ""
             ans = llm_hl.parse(content)
-            sc = cham_clip.derive_j2(ans, u, {"a": a_, "b": b_}) if "raw" not in ans else {}
+            sc = cham_clip.derive(ans, u, {"a": a_, "b": b_}) if "raw" not in ans else {}
             return cid, sc
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(cands))) as pool:

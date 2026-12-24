@@ -318,6 +318,30 @@ Số clip mỗi món nếu đưa đạt + tạm (món nhãn): train trung vị 2
 LLM chấm ~3 phút, ~1,1 USD (vào 148 nghìn, ra 343 nghìn token). Nhận xét LLM đôi khi nhắc mã câu (s0036) và chữ ASR
 méo; chưa sửa prompt (sửa thì phải chấm lại).
 
+## Chấm clip bản clip_j4 (24/12, mặc định tắt)
+
+`clip_j4` là `clip_j2` thêm hai chỗ, vẫn một lượt gọi mỗi clip:
+
+- LLM trả thêm `canh_thu`: các câu host nói trong lúc đang thử món. Chỉ để gắn nhãn "có cảnh thử món", không cộng điểm.
+- LLM hay kể câu kêu chốt, câu giá, câu tư vấn là lạc đề. Code chỉ giữ câu lạc đề mà model pha 3 nhóm cũng xếp vào KHAC.
+
+Đo trên tập kiểm tra giữ riêng (336 clip, 71 món), trung bình 6 lượt chấm. Mức "đúng" của clip là đa số của ba LLM khác
+(Claude Sonnet 5, gpt-oss-120b, DeepSeek V4.1 Flash); cảnh thử món và clip người chọn lấy theo nhãn người.
+
+| | clip_j2 | clip_j4 |
+|---|---|---|
+| Bắt cảnh thử món, F1 | 0,66 | **0,81** |
+| Clip đạt, F1 | 0,61 | **0,77** |
+| Tìm được bao nhiêu clip đạt | 46% | **71%** |
+| Clip cho đạt là đúng | **90%** | 83% |
+| Món có clip đạt trùng clip người chọn | 40/71 | **51/71** |
+
+- Được nhiều clip đạt hơn nhưng độ chính xác giảm thật (90% xuống 83%).
+- Bản này được chọn sau khi đã xem kết quả tập kiểm tra một lần, rồi so lại trên tập phát triển, nên số trên có thể hơi
+  lạc quan.
+- Bật: `run_session.py --clip-prompt clip_j4`, hoặc `LIVECLIP_CLIP_PROMPT=clip_j4` khi chạy live. Test:
+  `stream/test_clip_j4.py`.
+
 ## LLM chấm clip không suy nghĩ (27/11)
 
 `cham_clip.py --thinking minimal` (proxy gửi `reasoning_effort: minimal`, Gemini 3 Flash trả 0 token suy nghĩ), kết

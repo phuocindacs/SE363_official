@@ -584,7 +584,7 @@ function detailHtml(c) {
         : `<span class="tile-wait">${c.export_error ? "Cắt clip lỗi" : "Clip đang được cắt"}</span>`}</div>
       <div class="d-info">
         <p class="d-head"><b class="lvl-${esc(c.status)}">${LEVEL[c.status] || esc(c.status)}</b>
-          từ ${tc(c.start)} đến ${tc(c.end)} trong buổi live, dài ${Math.round(c.end - c.start)} giây</p>
+          từ ${tc(c.start)} đến ${tc(c.end)} trong buổi live, dài ${Math.round(c.end - c.start)} giây${c.try_on ? ` <span class="d-try">có cảnh thử món</span>` : ""}</p>
         ${c.why ? `<p class="d-why">${esc(c.why)}</p>` : ""}
         ${flags.length ? `<p class="d-flags">Lưu ý kỹ thuật: ${esc(flags.join(", "))}</p>` : ""}
         <div class="d-actions">
