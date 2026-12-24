@@ -5,6 +5,7 @@ a cut that fails once on a broken temp file is tried again.
     python stream/test_export_retry.py      # last line must be OK
 """
 import sys
+import tempfile
 import types
 from pathlib import Path
 
@@ -30,7 +31,22 @@ def patch(done="", results=()):
     return calls
 
 
+def test_end_of_room() -> None:
+    """25/12, midora room: the last sentence ended 0.59 s after the last frame, so its clip waited 330 s for a part
+    that never came and was dropped."""
+    with tempfile.TemporaryDirectory() as tmp:
+        room = Path(tmp)
+        (room / "parts.csv").write_text("part_00000.ts,0.0,300.1\npart_00001.ts,300.1,1748.88\n", encoding="utf-8")
+        wait = lambda end: E.wait_for_part(room, end, timeout_s=0.05, poll_s=0.02)  # noqa: E731
+        assert wait(1700.0) and wait(1749.3) and not wait(1749.47), "still recording: the next part may come"
+        (room / "meta.json").write_text("{}", encoding="utf-8")
+        assert wait(1749.47), "recording finished: cut up to the last frame"
+        assert not wait(1800.0), "far past the video is still an error"
+    print("  [PASS] last clip of a finished room is cut, a room still recording keeps waiting")
+
+
 def main() -> None:
+    test_end_of_room()
     c = patch(done="stream/clips/room/m01_v1_m01_0011.mp4")
     assert E.handle_clip(MSG, ARGS, "", "ffmpeg", retry_wait_s=0) == {} and c["export"] == 0 and not c["update"]
     print("  [PASS] clip already cut for the same span: skipped, Postgres row untouched")
