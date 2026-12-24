@@ -164,6 +164,10 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
 - Pha J1: 939/939 câu, lệch xác suất so với `phobert.jsonl` ≤ 0,00001.
 - **Tốc độ J1 (đo 27/11 tối):** PhoBERT 5 model trên CPU máy này ~1,1 câu/giây (8 luồng; 4 luồng 0,8, 16 luồng 0,8; host và container như nhau: một lượt 1 model 32 câu × 256 token mất ~8 giây). int8 động nhanh 1,6 lần nhưng đổi nhãn 12/96 câu: không dùng. Live thật cần ~0,13 câu/giây mỗi phòng, nên một máy theo kịp ~5–8 phòng.
 - J1 giờ chạy PhoBERT trong process driver (`foreachBatch`), nạp model một lần; bước stateful chỉ gom câu + ngữ cảnh ±2 câu (dòng `pending`). Trước đó model nằm trong worker của `applyInPandasWithState` và bị nạp lại mỗi micro-batch. `maxOffsetsPerTrigger` 120 (`J1_MAX_OFFSETS`), `J1_THREADS` 8.
+- **Tăng tốc 25/12:** J1 cho PhoBERT đọc mỗi lượt 8 câu thay vì 64. Một câu dài làm cả lượt phải dài theo, nên lượt nhỏ
+  nhanh hơn: 48 câu, 5 model, 8 luồng từ 2,0 lên 2,9 câu/giây; 48/48 câu giữ nguyên nhãn, xác suất lệch dưới 0,000001.
+  J3 xử lý 4 món cùng lúc (`J3_WORKERS`, đặt 1 là như cũ), và bỏ qua phiên bản món đã bị thay ngay trong cùng một lô.
+  Trước đó J3 làm từng món một nên món sau phải chờ món trước, dù mỗi thẻ chỉ mất khoảng 7 giây gọi LLM.
 - **Tốc độ phát lại khi demo: ×5.** Đo trên 20 phút đầu prettyskin: trễ pha trung vị 22 giây, p90 27 giây, xong cùng lúc phát lại. ×10 không theo kịp (cần 1,3 câu/giây; trễ trung vị ~100 giây, tối đa 213 giây). Đo lại: `bash stream/reset.sh` rồi `replay.py --speed 5 --end 1200`, đọc `sentences.lag_s`.
 - Đo tốc độ PhoBERT không cần Kafka: `load_test.py --offline-bench --copies 1 --sample 96 --threads 4 8 12 16`.
 - Tách món J2: 17 món (offline 15: tách combo m01 thành 2, thêm kem đêm Retinal), 89,6% câu cùng món.

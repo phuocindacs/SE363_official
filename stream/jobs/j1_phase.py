@@ -29,6 +29,9 @@ import phase  # noqa: E402
 
 FLUSH_TIMEOUT_S = 20.0
 MAX_BATCH = 64
+# Sentences per PhoBERT forward pass. One long sentence pads the whole pass, so small passes are faster on CPU: 48
+# Midora sentences, 5 models, 8 threads: 64 -> 2.0 sentences/s, 8 -> 2.9 (25/12). Same labels, probs within 3e-7.
+INFER_BATCH = 8
 
 # Process-wide singleton so Spark worker loads the 5 PhoBERT models once per worker process
 _MODELS: phase.PhaseModels | None = None
@@ -321,7 +324,7 @@ def run_spark(args) -> None:
             return []
         models, _ = get_models(args.phobert_run or None, threads=args.threads)
         t_infer = time.time()
-        probs_list = phase.predict_rows(models, [d["_row"] for d in pending], batch_size=MAX_BATCH)
+        probs_list = phase.predict_rows(models, [d["_row"] for d in pending], batch_size=INFER_BATCH)
         done = time.time()
         print(f"[J1] phase inference: {len(pending)} sentences in {done - t_infer:.1f}s", flush=True)
         out = []

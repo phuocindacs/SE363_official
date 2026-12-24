@@ -24,7 +24,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stream"))
@@ -495,6 +495,29 @@ def persist_product_result_pg(conn, result: dict[str, Any]) -> None:
             )
 
 
+def product_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The close/final events of one micro-batch that need a card. An event is left out when a later event of the same
+    product sits in the same batch: J2 has already replaced that version (or dropped the product), so its card and
+    clips would never be shown."""
+    last: dict[tuple[str, str], int] = {}
+    for i, ev in enumerate(events):
+        if ev.get("event") in ("close", "final", "dropped"):
+            last[ev["stream_id"], ev["product"]] = i
+    return [ev for i, ev in enumerate(events)
+            if ev.get("event") in ("close", "final") and last[ev["stream_id"], ev["product"]] == i]
+
+
+def run_products(events: list[dict[str, Any]], handle: Callable[[dict[str, Any]], int], workers: int) -> int:
+    """Run handle(event) for up to `workers` products at once and return how many got a card. Each product mostly
+    waits for the LLM, and the LLM gate still limits the calls in flight (cards before clips). An error is raised only
+    after the other products are saved; Spark then replays the batch, and saving twice is harmless (upserts)."""
+    if not events:
+        return 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(workers, len(events)))) as pool:
+        futs = [pool.submit(handle, ev) for ev in events]
+    return sum(f.result() for f in futs)
+
+
 def run_spark(args) -> None:
     """Start Spark Structured Streaming job J3."""
     from pyspark.sql import SparkSession
@@ -510,6 +533,7 @@ def run_spark(args) -> None:
     spark.sparkContext.setLogLevel("WARN")
 
     lgb_model = get_lgb_model()
+    _ensure_g3()  # sets module-wide phase groups: do it before several products run at once
     cache_dir = (common.STREAM_DIR / "llm_cache") if args.cache else None
     gate = get_gate(args.pg_dsn, cache_dir=cache_dir)
 
@@ -521,34 +545,41 @@ def run_spark(args) -> None:
         prod = KafkaProducer(bootstrap_servers=args.bootstrap,
                              key_serializer=lambda k: k.encode("utf-8"),
                              value_serializer=common.encode_json)
-        processed = 0
+        t0 = time.time()
+
+        def handle(ev: dict[str, Any]) -> int:
+            with common.get_pg_conn_retry(args.pg_dsn, label="J3") as conn:  # one connection per thread
+                wait_for_phase(conn, ev)
+                ctx = load_session_ctx_pg(conn, ev["stream_id"])
+                if not ctx["utts"]:
+                    return 0
+                res = process_product_event(ev, ctx, lgb_model=lgb_model, gate=gate)
+                persist_product_result_pg(conn, res)
+            for cm in res["clip_msgs"]:
+                prod.send(common.TOPIC_CLIPS, key=ev["stream_id"], value=cm)
+            return 1
+
         try:
+            events = []
             with common.get_pg_conn_retry(args.pg_dsn, label="J3") as conn:
+                common.ensure_schema_updates(conn)  # before the threads: two ALTER TABLE at once can fail
                 for r in rows:
                     ev = json.loads(r.value)
-                    if r.topic == common.TOPIC_VIEWERS:
-                        with conn.cursor() as cur:
-                            cur.execute(
-                                "INSERT INTO raw_events (stream_id, kind, seq, t, payload) "
-                                "VALUES (%s, 'viewer', %s, %s, %s::jsonb) ON CONFLICT DO NOTHING",
-                                (ev["stream_id"], int(ev["seq"]), float(ev["t"]), r.value),
-                            )
+                    if r.topic != common.TOPIC_VIEWERS:
+                        events.append(ev)
                         continue
-                    if ev.get("event") not in ("close", "final"):
-                        continue
-                    wait_for_phase(conn, ev)
-                    ctx = load_session_ctx_pg(conn, ev["stream_id"])
-                    if not ctx["utts"]:
-                        continue
-                    res = process_product_event(ev, ctx, lgb_model=lgb_model, gate=gate)
-                    persist_product_result_pg(conn, res)
-                    for cm in res["clip_msgs"]:
-                        prod.send(common.TOPIC_CLIPS, key=ev["stream_id"], value=cm)
-                    processed += 1
-                prod.flush()
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "INSERT INTO raw_events (stream_id, kind, seq, t, payload) "
+                            "VALUES (%s, 'viewer', %s, %s, %s::jsonb) ON CONFLICT DO NOTHING",
+                            (ev["stream_id"], int(ev["seq"]), float(ev["t"]), r.value),
+                        )
+            todo = product_events(events)
+            processed = run_products(todo, handle, args.workers)
+            prod.flush()
         finally:
             prod.close()
-        print(f"[J3] batch={batch_id} products_processed={processed}", flush=True)
+        print(f"[J3] batch={batch_id} products_processed={processed} in {time.time() - t0:.1f}s", flush=True)
 
     raw_df = (
         spark.readStream.format("kafka")
@@ -585,6 +616,7 @@ def main() -> None:
     ap.add_argument("--trigger-seconds", type=int, default=10)
     ap.add_argument("--starting-offsets", default="latest", choices=["earliest", "latest"])
     ap.add_argument("--cache", action="store_true")
+    ap.add_argument("--workers", type=int, default=4, help="products handled at the same time (1 = one by one)")
     args = ap.parse_args()
     run_spark(args)
 
