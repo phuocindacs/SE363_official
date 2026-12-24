@@ -372,6 +372,9 @@ nặng như nhau. Trong bốn tiêu chí, chỉ "lý do để mua" tách rõ đ�
   nên mới cho thấy cùng chiều, chưa kết luận chắc.
 - Clip đứng đầu trùng clip người chọn: ngang cách xếp cũ (train + dev 64% so với 66%, kiểm tra 68% so với 67%). Đổi để thứ
   tự giải thích được, không phải để chọn trúng hơn.
+- **Chạy lại có ra giống không:** bản này hỏi Gemini ở nhiệt độ 0. Chấm lại 819 clip train + dev, số clip đổi giữa Đạt và
+  không Đạt còn 1,7% (để mặc định là 6,3%), chất lượng ngang (F1 so hội đồng LLM 0,761 cả hai). Clip quanh 60 điểm vẫn có
+  thể đổi mức nếu tên món đưa vào câu hỏi khác đi giữa hai lần chạy.
 - Bật: `run_session.py --clip-prompt clip_j5`, hoặc `LIVECLIP_CLIP_PROMPT=clip_j5` khi chạy live. Test:
   `stream/test_clip_j5.py`. Chưa chạy trong phòng live thật.
 

@@ -250,7 +250,8 @@ def make_body(args, messages: list[dict], max_tokens: int | None = None) -> dict
     body = {"model": args.model, **cfg["sampling"], "max_tokens": max_tokens or args.max_tokens,
             "messages": messages}
     for k in ("temperature", "top_p", "top_k"):
-        if getattr(args, k, None) is not None and not cfg.get("no_sampling"):
+        # send_sampling (25/12): proxy Kaggle nhận temperature cho Gemini, chỉ Claude báo lỗi (cham_clip.steady)
+        if getattr(args, k, None) is not None and (not cfg.get("no_sampling") or getattr(args, "send_sampling", False)):
             body[k] = getattr(args, k)
     mode = getattr(args, "json", "auto")
     if mode == "on" or (mode == "auto" and cfg["json_mode"]):

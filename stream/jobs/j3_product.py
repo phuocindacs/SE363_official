@@ -300,7 +300,7 @@ def process_product_event(
     cham_clip.THINKING = j_cfg.get("thinking") or "minimal"
     if cham_clip.PROMPT_VERSION in cham_clip.PHASE_CHECKED:
         u["khac"] = cham_clip.off_topic_ids(utts, probs)
-    la = _clip_args(j_cfg)
+    la = cham_clip.steady(_clip_args(j_cfg))
     judge_name = ev.get("name") or card_info.get("name") or ""
     judged: dict[str, dict] = {}
     if gate is not None and cands:

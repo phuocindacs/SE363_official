@@ -80,13 +80,26 @@ def test_report() -> None:
         assert ("hạng 1 · 70/100 điểm" in page and "Lý do để mua 20/40 (2 công dụng)" in page) == bool(pts)
 
 
+def test_steady() -> None:
+    """Only clip_j5 on Gemini sends temperature 0; every other call keeps the body it was measured with."""
+    def body(version: str, model: str) -> dict:
+        cc.PROMPT_VERSION = version
+        try:
+            return cc.providers.make_body(cc.steady(cc.llm_hl.llm_args("kaggle", model)), [])
+        finally:
+            cc.PROMPT_VERSION = "clip_j2"
+    assert body("clip_j5", cc.MODEL)["temperature"] == 0
+    for version, model in (("clip_j2", cc.MODEL), ("clip_j4", cc.MODEL), ("clip_j5", "anthropic/claude-sonnet-5@default")):
+        assert "temperature" not in body(version, model), (version, model)
+
+
 def test_default() -> None:
     assert cc.PROMPT_VERSION == "clip_j2"
     assert common.DEFAULT_REGISTRY["prompt", "clip_judge"]["params"]["prompt"] == "clip_j2"
 
 
 if __name__ == "__main__":
-    for t in (test_points, test_levels, test_order, test_j3, test_report, test_default):
+    for t in (test_points, test_levels, test_order, test_j3, test_report, test_steady, test_default):
         t()
         print(f"  [PASS] {t.__name__}")
     print("OK")

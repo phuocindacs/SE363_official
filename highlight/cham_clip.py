@@ -405,10 +405,19 @@ def clip_prompt(u: dict, c: dict) -> str:
     return JUDGE.format(name=name, lines=clip_lines(u, c))
 
 
+def steady(la):
+    """clip_j5 hỏi Gemini ở nhiệt độ 0: hỏi lại cùng một clip thì mức Đạt ít đổi hơn (6,3% xuống 1,7% số clip, tập phát
+    triển), chất lượng ngang. Bản khác giữ cách gọi đã đo; Claude không nhận temperature."""
+    if PROMPT_VERSION == "clip_j5" and "gemini" in la.model:
+        la.temperature, la.send_sampling = 0, True
+    return la
+
+
 def judge_jobs(jobs: list[tuple[str, dict, dict]], la, folder: Path, label: str = "") -> dict[str, dict]:
     """Chấm (mã clip, unit, clip{a, b, name}) bằng LLM; kết quả lưu folder/<mã>.json, đầu vào không đổi thì dùng lại.
     Trả {mã: điểm 5 tiêu chí} (rỗng nếu LLM trả lời không đọc được). Dùng chung cho `judge` và pipeline/run_session.py."""
     folder.mkdir(parents=True, exist_ok=True)
+    la = steady(la)
     out, todo = {}, []
     for cid, u, c in jobs:
         body = providers.make_body(la, [{"role": "user", "content": clip_prompt(u, c)}], max_tokens=8192)
