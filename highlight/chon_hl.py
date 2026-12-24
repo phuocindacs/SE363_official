@@ -591,6 +591,9 @@ def shop_clips(clips: list[dict]) -> list[dict]:
     for c in clips:
         c["status"] = clip_status(c.get("lv"))
     keep = [c for c in clips if c["status"] != "khong"]
+    if any("points" in (c.get("lv") or {}) for c in clips):  # clip_j5: xếp cả món theo điểm 100
+        order = sorted(keep or clips, key=lambda c: (-(c.get("lv") or {}).get("points", -1), c["rank"]))
+        return order if keep else order[:1]
     if not keep:
         return [dict(min(clips, key=lambda c: c["rank"]), status="khong")] if clips else []
     return sorted(keep, key=lambda c: (c["seg"], -LEVEL_RANK[c["status"]], c["rank"]))

@@ -362,12 +362,12 @@ def main() -> None:
                     help="tên món đưa LLM chấm clip: seg = tên ngắn của bước tách món (mặc định 27/11), card = tên thẻ")
     ap.add_argument("--clip-thinking", default="minimal", choices=["default", "minimal", "low"],
                     help="mức suy nghĩ của LLM chấm clip; minimal (mặc định 27/11) rẻ hơn ~4,5 lần, khớp người chấm ngang")
-    ap.add_argument("--clip-prompt", default="clip_j2", choices=["clip_j2", "clip_j4"],
+    ap.add_argument("--clip-prompt", default="clip_j2", choices=["clip_j2", "clip_j4", "clip_j5"],
                     help="clip_j4 (24/12): thêm nhãn \"có cảnh thử món\", chỉ trừ điểm câu lạc đề khi model pha cũng thấy "
-                         "lạc đề; cần --groups 3")
+                         "lạc đề. clip_j5 (25/12): như clip_j4 nhưng tính một điểm trên 100. Cả hai cần --groups 3")
     a = ap.parse_args()
-    if a.clip_prompt == "clip_j4" and a.groups != "3":
-        ap.error("--clip-prompt clip_j4 cần --groups 3")
+    if a.clip_prompt in cham_clip.PHASE_CHECKED and a.groups != "3":
+        ap.error(f"--clip-prompt {a.clip_prompt} cần --groups 3")
     if not a.seg_model and providers.is_kaggle(a.seg_provider):
         a.seg_model = "google/gemini-3-flash-preview"
     if not a.card_model and providers.is_kaggle(a.card_provider):
@@ -428,7 +428,7 @@ def main() -> None:
         cla = cham_clip.llm_hl.llm_args(a.clip_provider, cham_clip.MODEL)
         cla.thinking = cham_clip.THINKING = a.clip_thinking
         cham_clip.PROMPT_VERSION = a.clip_prompt
-        if a.clip_prompt == "clip_j4":
+        if a.clip_prompt in cham_clip.PHASE_CHECKED:
             u["khac"] = cham_clip.off_topic_ids(u["utts"], probs)
         judged = cham_clip.judge_jobs(jobs, cla, out / (cham_clip.judge_folder(cla.model).name
                                                         + ("_name-card" if a.clip_name == "card" else "")),

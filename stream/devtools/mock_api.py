@@ -89,6 +89,23 @@ CLIPS = {
 }
 
 
+
+def points(ly_do, mon, tron, sach, vi, gia, thieu="") -> dict:
+    """Điểm 100 của clip_j5, cùng dạng với highlight/cham_clip.py (points)."""
+    ten = ("Lý do để mua", "Nhận ra món", "Trọn ý", "Đúng món")
+    return {"tong": ly_do + mon + tron + sach, "ly_do": ly_do, "mon": mon, "gia": gia, "thieu": thieu,
+            "muc": [{"ten": t, "diem": d, "toi_da": m, "vi": v}
+                    for t, d, m, v in zip(ten, (ly_do, mon, tron, sach), (40, 20, 20, 20), vi)]}
+
+
+# m01 có điểm 100 (clip_j5), m02 không có (các bản chấm khác): trang phải vẽ được cả hai
+POINTS = {
+    "m01_a": points(40, 20, 20, 16, ("3 công dụng, có thử món", "nói tên sau 3 giây", "mở và kết trọn ý", "2 giây ngoài lề"), True),
+    "m01_b": points(10, 10, 10, 20, ("1 công dụng", "nói tên muộn, sau 14 giây", "mở giữa chừng", "không lạc đề"), True,
+                    "cần ít nhất 2 lý do để mua"),
+}
+
+
 def make_media() -> None:
     from PIL import Image, ImageDraw
     MEDIA.mkdir(parents=True, exist_ok=True)
@@ -141,7 +158,7 @@ def product_rows(sid: str) -> list[dict]:
                 continue
             d["clips"].append({"clip_id": cid, "version": 1, "product": p["product"], "start": a, "end": b, "seg_no": 1,
                                "rank": 1, "status": lvl, "intro": True, "deal": True, "why": why, "flags": [],
-                               "try_on": "demo" in why,
+                               "try_on": "demo" in why, "points": POINTS.get(cid),
                                "file": f"stream/clips/{cid}.mp4", "export_error": "", "shop_choice": choice,
                                "url": f"/media/clips/{cid}.mp4", "thumb": f"/media/clips/{cid}.jpg"})
         rows.append(d)

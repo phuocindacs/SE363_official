@@ -566,16 +566,24 @@ function shownClips(p) {
 }
 const clipKey = (c) => `${c.clip_id}|${c.version}`;
 function stripHtml(p, clips, sel) {
-  return `<ol class="strip" aria-label="Clip của ${esc(p.product)}">${clips.map((c) => {
-    const k = clipKey(c);
+  return `<ol class="strip" aria-label="Clip của ${esc(p.product)}">${clips.map((c, i) => {
+    const k = clipKey(c), pt = c.points, name = LEVEL[c.status] || c.status;
     return `<li><button class="tile${k === sel ? " on" : ""}" data-sel="${esc(p.product)}" data-key="${esc(k)}"
-        aria-pressed="${k === sel}" aria-label="Clip ${tc(c.start)}, ${LEVEL[c.status] || ""}">
+        aria-pressed="${k === sel}" aria-label="Clip ${tc(c.start)}, ${esc(name)}${pt ? `, hạng ${i + 1}, ${pt.tong} điểm` : ""}">
         ${c.thumb ? `<img loading="lazy" src="${esc(c.thumb)}" alt="">` : `<span class="tile-wait">${c.export_error ? "Lỗi xuất" : "Đang cắt"}</span>`}
-        <span class="tile-lvl lvl-${esc(c.status)}">${LEVEL[c.status] || esc(c.status)}</span>
+        <span class="tile-lvl lvl-${esc(c.status)}">${esc(name)}${pt ? ` ${pt.tong}` : ""}</span>
+        ${pt ? `<span class="tile-rank">Hạng ${i + 1}</span>` : ""}
         <span class="tile-time">${tc(c.end - c.start)}</span></button></li>`;
   }).join("")}</ol>`;
 }
-function detailHtml(c) {
+// clip_j5: điểm trên 100, bốn mục cộng lại (highlight/cham_clip.py, points). Bản khác không có c.points.
+function pointsHtml(pt) {
+  if (!pt) return "";
+  return `<ul class="pts" aria-label="Điểm từng mục">${pt.muc.map((m) => `<li><span>${esc(m.ten)}</span>
+      <meter min="0" max="${m.toi_da}" value="${m.diem}"></meter><b>${m.diem}/${m.toi_da}</b><span class="pts-vi">${esc(m.vi)}</span></li>`).join("")}</ul>
+    <p class="note">${pt.thieu ? `Để lên mức Đạt: ${esc(pt.thieu)}.` : "Đạt: từ 60 điểm và có ít nhất 2 lý do để mua."}${pt.gia ? " Clip có báo giá." : ""}</p>`;
+}
+function detailHtml(c, rank, total) {
   if (!c) return "";
   const flags = (c.flags || []).filter(Boolean);
   return `<div class="detail">
@@ -583,8 +591,9 @@ function detailHtml(c) {
         ? `<button class="play" data-play="${esc(c.url)}" aria-label="Phát clip">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : ""}<span class="play-icon" aria-hidden="true"></span></button>`
         : `<span class="tile-wait">${c.export_error ? "Cắt clip lỗi" : "Clip đang được cắt"}</span>`}</div>
       <div class="d-info">
-        <p class="d-head"><b class="lvl-${esc(c.status)}">${LEVEL[c.status] || esc(c.status)}</b>
+        <p class="d-head"><b class="lvl-${esc(c.status)}">${LEVEL[c.status] || esc(c.status)}${c.points ? `, ${c.points.tong}/100 điểm` : ""}</b>${c.points ? ` hạng ${rank} trong ${total} clip của món,` : ""}
           từ ${tc(c.start)} đến ${tc(c.end)} trong buổi live, dài ${Math.round(c.end - c.start)} giây${c.try_on ? ` <span class="d-try">có cảnh thử món</span>` : ""}</p>
+        ${pointsHtml(c.points)}
         ${c.why ? `<p class="d-why">${esc(c.why)}</p>` : ""}
         ${flags.length ? `<p class="d-flags">Lưu ý kỹ thuật: ${esc(flags.join(", "))}</p>` : ""}
         <div class="d-actions">
@@ -654,7 +663,7 @@ function productHtml(p, series) {
     ${badges}
     ${claims.length ? `<ul class="uses">${claims.map(claimHtml).join("")}</ul>` : ""}
     ${pricesHtml(p)}
-    ${p.status !== "open" && clips.length ? stripHtml(p, clips, sel) + detailHtml(clips.find((c) => clipKey(c) === sel)) : ""}`;
+    ${p.status !== "open" && clips.length ? stripHtml(p, clips, sel) + detailHtml(clips.find((c) => clipKey(c) === sel), clips.findIndex((c) => clipKey(c) === sel) + 1, clips.length) : ""}`;
 }
 function setProducts(list) {
   S.products = list;

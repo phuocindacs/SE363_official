@@ -294,11 +294,11 @@ def process_product_event(
     cmts_t = [t for t, _ in (ctx.get("comments_tv") or [])]
     cands = chon_hl.top_clips(utts, probs, cmts_t, segs, w, 99, 0.3)
 
-    # Step 4: LLM clip judging (clip_j2, thinking=minimal; clip_j4 when LIVECLIP_CLIP_PROMPT says so)
+    # Step 4: LLM clip judging (clip_j2, thinking=minimal; clip_j4 or clip_j5 when LIVECLIP_CLIP_PROMPT says so)
     j_cfg = clip_cfg or common.get_active_model("prompt", "clip_judge")["params"]
     cham_clip.PROMPT_VERSION = j_cfg.get("prompt") or "clip_j2"
     cham_clip.THINKING = j_cfg.get("thinking") or "minimal"
-    if cham_clip.PROMPT_VERSION == "clip_j4":
+    if cham_clip.PROMPT_VERSION in cham_clip.PHASE_CHECKED:
         u["khac"] = cham_clip.off_topic_ids(utts, probs)
     la = _clip_args(j_cfg)
     judge_name = ev.get("name") or card_info.get("name") or ""

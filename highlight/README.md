@@ -342,6 +342,39 @@ méo; chưa sửa prompt (sửa thì phải chấm lại).
 - Bật: `run_session.py --clip-prompt clip_j4`, hoặc `LIVECLIP_CLIP_PROMPT=clip_j4` khi chạy live. Test:
   `stream/test_clip_j4.py`.
 
+## Điểm clip trên 100: bản clip_j5 (25/12, mặc định tắt)
+
+`clip_j5` hỏi Gemini y hệt `clip_j4`, không thêm lượt gọi. Chỉ đổi cách tính: một điểm trên 100 thay cho 5 tiêu chí 0–2 và
+hai loại Giới thiệu / Chốt deal.
+
+| Mục | Tối đa | Cách tính |
+|---|---|---|
+| Lý do để mua | 40 | mỗi công dụng cụ thể 10, thử món có kết quả tính bằng 2 công dụng |
+| Nhận ra món | 20 | nói tên trong 10 giây đầu 20, nói muộn 10, chỉ đọc mã 5 |
+| Trọn ý | 20 | mở trọn 10, kết trọn 10 |
+| Đúng món | 20 | trừ 2 điểm mỗi giây lạc đề |
+
+- **Đạt:** từ 60 điểm và có ít nhất 2 lý do để mua. **Chưa đạt:** dưới 30 điểm, hoặc không biết đang bán gì. Còn lại **Tạm**.
+- Giá không cộng điểm, chỉ ghi chú "có báo giá".
+- Clip xếp theo điểm trong cả món. Trang phòng live và báo cáo ghi hạng, điểm từng mục, và clip còn thiếu gì để Đạt.
+
+Vì sao đổi: so với nhãn người về clip không đáng đăng, thang cũ cho đạt cả nhiều clip chỉ đọc tên và giá, vì bốn tiêu chí
+nặng như nhau. Trong bốn tiêu chí, chỉ "lý do để mua" tách rõ được hai nhóm.
+
+| Clip máy trùng sát clip người chọn (tIoU ≥ 0,7) | clip_j4 | clip_j5 |
+|---|---|---|
+| Train + dev, 98 clip đáng đăng: được Đạt | 81% | 81% |
+| Train + dev, 65 clip không đáng đăng: vẫn được Đạt | 67% | **30%** |
+| Kiểm tra, 29 clip đáng đăng: được Đạt | 90% | 88% |
+| Kiểm tra, 7 clip không đáng đăng: vẫn được Đạt | 71% | 57% |
+
+- Trọng số đặt theo lẽ thường, không dò. Ngưỡng 60 và 30 chọn trên train + dev. Tập kiểm tra chỉ có 7 clip không đáng đăng
+  nên mới cho thấy cùng chiều, chưa kết luận chắc.
+- Clip đứng đầu trùng clip người chọn: ngang cách xếp cũ (train + dev 64% so với 66%, kiểm tra 68% so với 67%). Đổi để thứ
+  tự giải thích được, không phải để chọn trúng hơn.
+- Bật: `run_session.py --clip-prompt clip_j5`, hoặc `LIVECLIP_CLIP_PROMPT=clip_j5` khi chạy live. Test:
+  `stream/test_clip_j5.py`. Chưa chạy trong phòng live thật.
+
 ## LLM chấm clip không suy nghĩ (27/11)
 
 `cham_clip.py --thinking minimal` (proxy gửi `reasoning_effort: minimal`, Gemini 3 Flash trả 0 token suy nghĩ), kết

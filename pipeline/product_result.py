@@ -93,7 +93,8 @@ def build_product(u: dict, k: int, segs: list[tuple[int, int]], probs: list[list
                           "seg": next(i for i, (s0, e0) in enumerate(segs) if s0 <= a_ <= e0)})
         shown = chon_hl.shop_clips(cands)
         if shown:
-            top = min(shown, key=lambda c: (-chon_hl.LEVEL_RANK[c["status"]], c["rank"]))
+            top = (shown[0] if "points" in shown[0]["lv"] else  # clip_j5: đã xếp theo điểm
+                   min(shown, key=lambda c: (-chon_hl.LEVEL_RANK[c["status"]], c["rank"])))
             best.update(a=top["a"], b=top["b"])
 
     wk = False if g3 else chon_hl.weak(best["f"])
@@ -127,7 +128,9 @@ def build_product(u: dict, k: int, segs: list[tuple[int, int]], probs: list[list
                      "row": clip_row_offset + len(clip_rows)})
         clip_rows.append({"món": f"m{k + 1:02d}",
                           "đoạn": f"lần {c['seg'] + 1} ({card.mmss(utts[s0]['start'])}–{card.mmss(utts[e0]['end'])})",
-                          "mức": STATUS_VI[c["status"]], "hạng công thức": c["rank"],
+                          "mức": STATUS_VI[c["status"]],
+                          **({"điểm": c["lv"].get("points", "")} if cham_clip.PROMPT_VERSION == "clip_j5" else {}),
+                          "hạng công thức": c["rank"],
                           "giới thiệu": STATUS_VI.get(c["lv"].get("intro"), ""),
                           "chốt deal": STATUS_VI.get(c["lv"].get("deal"), ""),
                           "clip từ": card.mmss(t0), "clip đến": card.mmss(t1),

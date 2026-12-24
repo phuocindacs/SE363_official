@@ -136,9 +136,11 @@ def products(sid: str) -> list[dict]:
     clips = q("""
         SELECT clip_id, version, product, "start", "end", seg_no, rank, status, intro, deal, why, flags,
                lufs_before, lufs_after, file, export_error, shop_choice, viewers_avg, viewers_pct, created_at,
-               exported_at, COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on
+               exported_at, COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on,
+               scores->'points' AS points
         FROM clips WHERE stream_id = %s
-        ORDER BY product, seg_no, CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
+        ORDER BY product, (scores->'points'->>'tong')::numeric DESC NULLS LAST, seg_no,
+                 CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
     by: dict[tuple, list] = {}
     for c in clips:
         f = (c.get("file") or "").replace("\\", "/")
@@ -487,13 +489,18 @@ def price_note(p: dict) -> str:
     return p.get("price_hint") or ""
 
 
+def points_total(c: dict | None) -> int | str:
+    return ((c or {}).get("points") or {}).get("tong", "")
+
+
 def report_rows(sid: str, base_url: str) -> list[dict]:
-    rows = []
-    for p in products(sid):
+    rows, prods = [], products(sid)
+    scored = any(c.get("points") for p in prods for c in p["clips"])  # clip_j5 only
+    for p in prods:
         claims = "; ".join(x for x in (p.get("claims") or []) if x)
         unheard = "; ".join(c["claim"] for c in (p.get("claim_sources") or []) if c and c.get("ok") is False)
         clips = p["clips"] or [None]
-        for c in clips:
+        for i, c in enumerate(clips, 1):
             rows.append({
                 "Món": p["product"], "Tên món": p.get("name") or p.get("seg_name") or "",
                 "Hãng": p.get("brand") or "", "Giá bán": p.get("sale_price") or "", "Giá gốc": p.get("list_price") or "",
@@ -502,6 +509,7 @@ def report_rows(sid: str, base_url: str) -> list[dict]:
                 "Công dụng": claims, "Công dụng cần nghe lại": unheard, "Bán từ": _tc(p.get("opened_t")),
                 "Người xem lúc bán": round(p["viewers_avg"]) if p.get("viewers_avg") else "",
                 "Mức clip": LEVEL_VN.get(c["status"], c["status"]) if c else "",
+                **({"Hạng trong món": i if c and c.get("points") else "", "Điểm clip": points_total(c)} if scored else {}),
                 "Clip từ": _tc(c["start"]) if c else "", "Clip đến": _tc(c["end"]) if c else "",
                 "Dài (giây)": round(c["end"] - c["start"]) if c else "",
                 "Lý do": (c.get("why") or "") if c else "",

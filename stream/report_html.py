@@ -76,6 +76,12 @@ def _json(v: Any) -> Any:
     return json.loads(v) if isinstance(v, str) else v
 
 
+def points_line(p: dict) -> str:
+    """clip_j5: the four parts of the clip's score in one line, and what it still needs to pass."""
+    parts = [f"{m['ten']} {m['diem']}/{m['toi_da']} ({m['vi']})" for m in p.get("muc") or []]
+    return "; ".join(parts) + (f". Để Đạt: {p['thieu']}" if p.get("thieu") else "")
+
+
 def load(dsn: str | None, sid: str) -> dict:
     """Everything the report shows, read from Postgres in one connection."""
     with common.get_pg_conn(dsn) as conn, conn.cursor() as cur:
@@ -94,9 +100,11 @@ def load(dsn: str | None, sid: str) -> dict:
         cur.execute("""
             SELECT product, version, seg_no, rank, status, "start", "end", why, flags, lufs_before, file, export_error,
                    shop_choice, viewers_avg,
-                   COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on
+                   COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on,
+                   scores->'points' AS points
             FROM clips WHERE stream_id = %s
-            ORDER BY product, seg_no, CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
+            ORDER BY product, (scores->'points'->>'tong')::numeric DESC NULLS LAST, seg_no,
+                     CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
         clips = _rows(cur)
         cur.execute('SELECT utt_id, "start", "end", product FROM sentences WHERE stream_id = %s ORDER BY "start"',
                     (sid,))
@@ -344,7 +352,8 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
         seg_items = segment_items(p)
         any_items = any_items or bool(seg_items)
         cards = []
-        for c in p["clips"]:
+        for rank, c in enumerate(p["clips"], 1):
+            pts = _json(c.get("points")) or {}
             img = thumb_data_uri(c.get("file") or "") if thumbs else ""
             href = clip_link(c.get("file") or "")
             pic = f"<img src='{img}' alt=''>" if img else "<div class='noimg'>chưa có ảnh</div>"
@@ -353,11 +362,13 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
             choice = CHOICE_VN.get(c.get("shop_choice") or "", "")
             cards.append(
                 f"<div class='clip'>{pic}<div><div class='lv {e(c['status'])}'>{e(LEVEL_VN.get(c['status'], c['status']))}"
+                + (f" · hạng {rank} · {pts['tong']}/100 điểm" if pts else "") +
                 f"<span class='mute'> · lần bán {c['seg_no']} · {tc(c['start'])}–{tc(c['end'])}, "
                 f"{round(float(c['end']) - float(c['start']))} giây</span>"
                 + (" <span class='try'>có cảnh thử món</span>" if c.get("try_on") else "")
                 + (f" <span class='pick'>Shop: {e(choice)}</span>" if choice else "") + "</div>"
-                f"<p>{e(c.get('why') or '')}</p>"
+                + (f"<p class='small'>{e(points_line(pts))}</p>" if pts else "")
+                + f"<p>{e(c.get('why') or '')}</p>"
                 + (f"<p class='mute small'>Lưu ý kỹ thuật: {e(flags)}</p>" if flags else "")
                 + (f"<p class='small'><a href='{e(href)}'>Mở clip</a></p>" if href else
                    f"<p class='mute small'>Chưa xuất file{': ' + e(c['export_error']) if c.get('export_error') else ''}</p>")
