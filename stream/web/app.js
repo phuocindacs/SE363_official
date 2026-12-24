@@ -638,6 +638,18 @@ function pricesHtml(p) {
   return `<details class="prices"><summary>Các mức giá host đã nói (${rows.length})</summary><ul>${rows.map((x) =>
     `<li><b>${vnd(x.gia)}</b><span>${esc(x.loai || "")}${x.cau ? `: “${esc(x.cau)}”` : ""}</span></li>`).join("")}</ul></details>`;
 }
+// Những thứ khác host bán trong đoạn của món (llm/khai_mon.py, bật bằng LIVECLIP_ITEMIZE=1). Món riêng hiện thẳng vì có
+// thể đã bị gộp vào món này; biến thể, combo, quà tặng thì xếp gọn.
+const ITEM_KIND = { bien_the: "biến thể", combo: "combo", qua_tang: "quà tặng" };
+function alsoHtml(p) {
+  const list = (Array.isArray(p.items) ? p.items : []).filter((x) => x && x.ten && x.loai !== "mon_chinh");
+  const row = (x) => `<li>${esc(x.ten)}${ITEM_KIND[x.loai] ? ` <span class="kind">${ITEM_KIND[x.loai]}</span>` : ""}${
+    x.t != null ? ` <button class="src" data-seek="${x.t}" title="Host nói: “${esc(x.trich || "")}”">${tc(x.t)}</button>` : ""}${
+    x.trich_ok === false ? ` <span class="flag" title="Không thấy câu này trong lời host. Nghe lại trước khi dùng.">nghe lại</span>` : ""}</li>`;
+  const own = list.filter((x) => x.loai === "mon_rieng"), rest = list.filter((x) => x.loai !== "mon_rieng");
+  return (own.length ? `<div class="also"><p title="Máy có thể đã gộp món này vào món ở trên, nên nó có thể chưa có thẻ và clip riêng.">Đoạn này host còn bán:</p><ul>${own.map(row).join("")}</ul></div>` : "")
+    + (rest.length ? `<details class="also-more"><summary>Biến thể, combo, quà tặng (${rest.length})</summary><ul>${rest.map(row).join("")}</ul></details>` : "");
+}
 function productHtml(p, series) {
   const name = p.name || p.seg_name || p.product;
   const clips = shownClips(p);
@@ -663,6 +675,7 @@ function productHtml(p, series) {
     ${badges}
     ${claims.length ? `<ul class="uses">${claims.map(claimHtml).join("")}</ul>` : ""}
     ${pricesHtml(p)}
+    ${alsoHtml(p)}
     ${p.status !== "open" && clips.length ? stripHtml(p, clips, sel) + detailHtml(clips.find((c) => clipKey(c) === sel), clips.findIndex((c) => clipKey(c) === sel) + 1, clips.length) : ""}`;
 }
 function setProducts(list) {

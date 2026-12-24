@@ -147,6 +147,8 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    `llm_calls`). Lượt này liệt kê những thứ host bán trong đoạn của món (món chính, món riêng, biến thể, combo, quà
    tặng), kèm câu bắt đầu và lời host, rồi lưu vào `cards.items`. Báo cáo HTML hiện danh sách này dưới thẻ món
    ("Đoạn này host còn bán / nhắc") khi có từ 2 mục trở lên hoặc có một món riêng.
+   - Trang phòng live cũng hiện (25/12): món riêng nằm ngay trên thẻ món ("Đoạn này host còn bán"), bấm mốc giờ để tua tới;
+     biến thể, combo, quà tặng xếp gọn bên dưới.
    - Lượt này không làm tách món tốt hơn: F1 giữ nguyên. Nó làm lỗi gộp lộ ra trên báo cáo.
    - Tập kiểm tra giữ riêng: 4/5 món bị gộp được khai đúng tên, với mốc trong quãng thật ±30 giây (chỉ tên đoạn: 1/5).
      Trung bình 2,33 mục mỗi món đoán, 7% mục thừa.

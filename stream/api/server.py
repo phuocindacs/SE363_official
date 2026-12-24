@@ -127,7 +127,7 @@ def products(sid: str) -> list[dict]:
         SELECT DISTINCT ON (p.product) p.product, p.version, p.name AS seg_name, p.segments, p.status,
                p.opened_t, p.closed_t, p.viewers_avg, p.viewers_pct, p.updated_at,
                c.name, c.brand, c.category, c.sale_price, c.list_price, c.claims, c.claim_sources, c.price_hint, c.price_time,
-               c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices,
+               c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices, c.items,
                c.created_at AS card_at
         FROM products p
         LEFT JOIN cards c ON c.stream_id = p.stream_id AND c.product = p.product AND c.version = p.version
@@ -149,8 +149,10 @@ def products(sid: str) -> list[dict]:
         jpg = common.DATA_DIR / Path(f).with_suffix(".jpg") if c["url"] else None
         c["thumb"] = c["url"][:-4] + ".jpg" if jpg is not None and jpg.exists() else ""
         by.setdefault((c["product"], c["version"]), []).append(c)
+    import report_html
     for p in prods:
         p["clips"] = by.get((p["product"], p["version"]), [])
+        p["items"] = report_html.segment_items(p)  # same rule as the report: empty when there is nothing to add
     prods = [p for p in prods if p["status"] != "dropped"]  # merged away at the end of the live (J2 min_run)
     prods.sort(key=lambda p: (p["opened_t"] if p["opened_t"] is not None else 1e12, p["product"]))
     return prods
