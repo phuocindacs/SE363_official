@@ -1,7 +1,7 @@
 """Danh mục sản phẩm của shop, đưa kèm khi LLM làm thẻ món để tên món đúng hơn (26/12, mặc định tắt).
 
-Chữ ASR hay méo tên hãng, tên dòng, nên LLM phải đoán tên. Có danh mục của kênh thì LLM chọn trong đó; món không có trong
-danh mục vẫn đặt tên theo lời host. Danh mục nằm ở bảng `shop_products` theo kênh (stream/shop_catalog.py nạp vào), nên
+Chữ ASR hay méo tên hãng, tên dòng, nên LLM phải đoán tên. Có danh mục của kênh thì LLM ghi tên theo lời host trước, rồi mới
+chọn dòng khớp; không khớp dòng nào thì thẻ giữ tên theo lời host, nên danh mục thiếu món cũng không làm sai tên. Danh mục nằm ở bảng `shop_products` theo kênh (stream/shop_catalog.py nạp vào), nên
 phiên sau của cùng kênh dùng lại được.
 
 Giá trong danh mục không đưa cho LLM: giá trên trang shop khác giá chốt trong live, đưa vào thì LLM dễ chép nhầm.
@@ -14,16 +14,18 @@ import unicodedata
 LIMIT = 40  # danh mục dài hơn thì chỉ gửi các món gần lời host nhất
 
 NOTE = """\
-Danh mục sản phẩm của shop (tên chính thức, chỉ để nhận đúng tên món; đây không phải lời host):
+Danh mục sản phẩm của shop (tên chính thức; đây không phải lời host, và có thể thiếu món):
 {rows}
-Danh mục có thể thiếu món mới hay combo, nên món không có trong danh mục là chuyện bình thường. Chỉ chọn một dòng khi đúng \
-loại hàng VÀ host có nói ít nhất một đặc điểm riêng của dòng đó (tên dòng, thành phần, đối tượng dùng, kiểu dáng), và host \
-không nói điều gì trái với dòng đó. Chỉ giống công dụng thì chưa đủ. Khi chọn được: name viết theo tên trong danh mục (gọn \
-lại, bỏ chữ quảng cáo), thêm dung tích, combo hay quà mà host có nói, và thêm trường "ma_dm": số dòng đó. Không chọn được: \
-đặt tên theo lời host như bình thường và "ma_dm": null. Số dòng ở đây không phải mã giỏ hàng host đọc. Không lấy giá hay \
-công dụng từ danh mục.
+Cách dùng danh mục: trước hết ghi "name" theo lời host, đúng như khi không có danh mục. Sau đó thêm hai trường vào cuối json:
+- "ma_dm": số dòng của đúng sản phẩm host đang bán, hoặc null. Chỉ ghi số khi cùng loại hàng, host có nói một đặc điểm riêng \
+của dòng đó (tên dòng, thành phần, đối tượng dùng, kiểu dáng), và không điều gì host nói trái với dòng đó (khác nồng độ, khác \
+thành phần chính, khác loại da là trái). Chỉ giống công dụng thì chưa đủ. Phân vân giữa hai dòng, hoặc chỉ "gần giống", thì null. \
+Không rõ dung tích thì vẫn chọn được. Số dòng không phải mã giỏ hàng host đọc.
+- "name_dm": khi có ma_dm thì ghi tên theo danh mục, gọn lại, thêm dung tích, combo hay quà mà host có nói; không thì "".
+Không lấy giá hay công dụng từ danh mục.
 
 """
+SIZE = re.compile(r"\(?\b\d+(?:[.,]\d+)?\s?(?:ml|gr?|kg|l)\b\)?", re.I)
 
 
 def fold(s: str) -> str:
@@ -51,38 +53,62 @@ def distinct(rows: list[dict], pinned: list[str] | None = None) -> list[dict]:
     return list(out.values())
 
 
+def size(title: str) -> str:
+    m = SIZE.search(short(title))
+    return re.sub(r"[()\s]", "", m[0]).lower() if m else ""
+
+
+def groups(rows: list[dict]) -> list[dict]:
+    """Các dung tích của một sản phẩm thành một dòng: [{title (bỏ dung tích), rows}], giữ thứ tự gặp đầu tiên."""
+    out: dict[str, dict] = {}
+    for r in rows:
+        t = " ".join(SIZE.sub(" ", short(r["title"])).split()).strip(" .,;-_") or short(r["title"])
+        out.setdefault(fold(t), {"title": t, "rows": []})["rows"].append(r)
+    return list(out.values())
+
+
 def shortlist(rows: list[dict], lines: list[str], pinned: list[str] | None = None, limit: int = LIMIT) -> list[dict]:
-    """Bỏ tin trùng tên. Danh mục ngắn thì giữ nguyên. Dài hơn `limit` thì lấy món đang ghim trước, rồi tới các món có nhiều chữ hiếm trùng
-    lời host nhất (chữ có trong nhiều tên món thì ít điểm)."""
-    rows = distinct(rows, pinned)
-    if len(rows) <= limit:
-        return rows
-    names = [set(fold(short(r["title"])).split()) for r in rows]
+    """Danh mục -> các dòng gửi cho LLM (groups). Dài hơn `limit` thì lấy sản phẩm đang ghim trước, rồi tới các sản phẩm có
+    nhiều chữ hiếm trùng lời host nhất (chữ có trong nhiều tên thì ít điểm)."""
+    gs = groups(distinct(rows, pinned))
+    if len(gs) <= limit:
+        return gs
+    names = [set(fold(g["title"]).split()) for g in gs]
     freq: dict[str, int] = {}
     for ws in names:
         for w in ws:
             freq[w] = freq.get(w, 0) + 1
     said = set(fold(" ".join(lines)).split())
     pins = {str(p) for p in pinned or []}
-    order = sorted(range(len(rows)), key=lambda i: (str(rows[i].get("product_id")) not in pins,
-                                                    -sum(1 / freq[w] for w in names[i] & said), i))
-    return [rows[i] for i in order[:limit]]
+    order = sorted(range(len(gs)), key=lambda i: (not any(str(r.get("product_id")) in pins for r in gs[i]["rows"]),
+                                                  -sum(1 / freq[w] for w in names[i] & said), i))
+    return [gs[i] for i in order[:limit]]
 
 
-def note(rows: list[dict]) -> str:
+def note(gs: list[dict]) -> str:
     """Đoạn chèn vào lời nhắn của thẻ món; không có danh mục thì rỗng (lời nhắn giữ nguyên từng chữ)."""
-    if not rows:
-        return ""
-    return NOTE.format(rows="\n".join(f"{i}. {short(r['title'])}" for i, r in enumerate(rows, 1)))
+    def line(g):
+        s = [x for x in dict.fromkeys(size(r["title"]) for r in g["rows"]) if x]
+        return g["title"] + (f" ({', '.join(s)})" if s else "")
+    return NOTE.format(rows="\n".join(f"{i}. {line(g)}" for i, g in enumerate(gs, 1))) if gs else ""
 
 
-def matched(ma_dm, rows: list[dict]) -> dict:
-    """Số dòng LLM trả về -> {product_id, title, price, list_price}; số lạ hay trống thì {}."""
-    try:
-        i = int(ma_dm)
-    except (TypeError, ValueError):
+def apply(card: dict, gs: list[dict], pinned: list[str] | None = None) -> dict:
+    """Đổi card["name"] sang tên theo danh mục khi LLM khớp được một dòng; không khớp thì giữ tên theo lời host. Trả về
+    phần lưu ở cards.catalog: {title, host_name, và product_id, price, list_price nếu biết đúng dung tích} hoặc {}."""
+    no, name = card.pop("ma_dm", None), " ".join(str(card.pop("name_dm", None) or "").split())
+    if isinstance(no, bool) or not str(no).strip().isdigit() or not 1 <= int(no) <= len(gs):
         return {}
-    if isinstance(ma_dm, bool) or not 1 <= i <= len(rows):
+    g, pins = gs[int(no) - 1], {str(p) for p in pinned or []}
+    said = {re.sub(r"[()\s]", "", m).lower() for m in SIZE.findall(name)}
+    known = {size(r["title"]) for r in g["rows"]} - {""}
+    if said and known and not said & known:  # host bán chai 400ml mà dòng này chỉ có 295ml: không phải món đó
         return {}
-    r = rows[i - 1]
-    return {k: r.get(k) for k in ("product_id", "title", "price", "list_price")}
+    rows = g["rows"] if len(g["rows"]) == 1 else (
+        [r for r in g["rows"] if size(r["title"]) and size(r["title"]) in re.sub(r"\s", "", name.lower())]
+        or [r for r in g["rows"] if str(r.get("product_id")) in pins])
+    out = {"title": g["title"], "host_name": card.get("name") or ""}
+    if len(rows) == 1:
+        out.update({k: rows[0].get(k) for k in ("product_id", "price", "list_price")})
+    card["name"] = name or g["title"]
+    return out

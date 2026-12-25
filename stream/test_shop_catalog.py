@@ -136,26 +136,42 @@ def test_prompt() -> None:
     check(card.user_message({**item, "danh_muc": []}) == plain and D.note([]) == "", "no list: the message is unchanged")
     rows = [{"product_id": "11", "title": "Áo gió hai lớp", "price": 299000, "list_price": 399000},
             {"product_id": "12", "title": "Áo khoác dù"}]
-    msg = card.user_message({**item, "danh_muc": rows})
+    gs = D.shortlist(rows, item["lines"])
+    msg = card.user_message({**item, "danh_muc": gs})
     check("1. Áo gió hai lớp\n2. Áo khoác dù" in msg and msg.endswith(plain.split("\n", 1)[1]), "the list comes before the host's words")
     check("299" not in msg and "399" not in msg, "shop prices are not shown to the LLM")
-    check(card.parse_card('{"name": "Áo gió", "ma_dm": 1}')["ma_dm"] == 1 and "ma_dm" not in card.parse_card('{"name": "x"}'),
-          "the chosen row is read from the answer")
-    check(D.matched("2", rows)["product_id"] == "12" and D.matched(1, rows)["price"] == 299000, "row number -> product")
-    check(all(D.matched(x, rows) == {} for x in (None, "", 0, 3, "abc", True)), "a wrong row number matches nothing")
+    c = card.parse_card('{"name": "áo gió", "ma_dm": 1, "name_dm": "Áo gió hai lớp, tặng nón"}')
+    got = D.apply(c, gs)
+    check(c["name"] == "Áo gió hai lớp, tặng nón" and "ma_dm" not in c and "name_dm" not in c, "matched: the catalogue name is used")
+    check(got == {"title": "Áo gió hai lớp", "host_name": "áo gió", "product_id": "11", "price": 299000, "list_price": 399000},
+          "matched: product id, shop prices and the host's name are kept")
+    c = card.parse_card('{"name": "áo len", "ma_dm": null, "name_dm": "Áo khoác dù"}')
+    check(D.apply(c, gs) == {} and c["name"] == "áo len", "not matched: the name from the host's words stays, whatever name_dm says")
+    for x in ("0", "3", '"abc"', "true", '""'):
+        c = card.parse_card('{"name": "áo len", "ma_dm": %s, "name_dm": "x"}' % x)
+        check(D.apply(c, gs) == {} and c["name"] == "áo len", f"wrong row number {x} changes nothing")
+    c = card.parse_card('{"name": "áo len"}')
+    check("ma_dm" not in c and D.apply(c, []) == {} and c["name"] == "áo len", "a card made without a list is untouched")
 
 
 def test_shortlist() -> None:
     rows = [{"product_id": str(i), "title": f"Áo thun mẫu {i}"} for i in range(60)] + [{"product_id": "99", "title": "Áo gió chống nước"}]
-    got = D.shortlist(rows, ["áo gió này chống nước nha"], ["58"], 10)
-    check(len(got) == 10 and got[0]["product_id"] == "58" and got[1]["product_id"] == "99", "long list: pinned, then closest")
-    dup = [{"product_id": "1", "title": "[FlashSale] Áo gió hai lớp chống nước ABC 500g. Áo mặc bền, đẹp_Thời trang"},
-           {"product_id": "2", "title": "|ĐỘC QUYỀN| [KOL] Áo gió hai lớp chống nước abc 500G, giao nhanh"},
-           {"product_id": "3", "title": "Áo gió hai lớp chống nước ABC 200g"}]
-    check(D.short(dup[0]["title"]) == "Áo gió hai lớp chống nước ABC 500g", "promotion tags and the description are cut")
-    check([r["product_id"] for r in D.shortlist(dup, ["áo"])] == ["1", "3"], "one line for a product posted twice, sizes kept apart")
-    check([r["product_id"] for r in D.shortlist(dup, ["áo"], ["2"])] == ["2", "3"], "the pinned post is the one kept")
-    check(D.shortlist(rows[:5], ["gì đó"], ["3"]) == rows[:5], "short list is sent whole, in order")
+    got = [g["rows"][0]["product_id"] for g in D.shortlist(rows, ["áo gió này chống nước nha"], ["58"], 10)]
+    check(len(got) == 10 and got[:2] == ["58", "99"], "long list: pinned, then closest")
+    dup = [{"product_id": "1", "title": "[FlashSale] Dầu gội bưởi thảo dược ABC 500g. Gội êm, thơm_Chăm sóc tóc", "price": 90000},
+           {"product_id": "2", "title": "|ĐỘC QUYỀN| [KOL] Dầu gội bưởi thảo dược abc 500G, giao nhanh"},
+           {"product_id": "3", "title": "Dầu gội bưởi thảo dược ABC 200g"}, {"product_id": "4", "title": "Dầu xả ABC"}]
+    check(D.short(dup[0]["title"]) == "Dầu gội bưởi thảo dược ABC 500g", "promotion tags and the description are cut")
+    gs = D.shortlist(dup, ["dầu gội"])
+    check([[r["product_id"] for r in g["rows"]] for g in gs] == [["1", "3"], ["4"]], "same product posted twice: one post; sizes: one line")
+    check("1. Dầu gội bưởi thảo dược ABC (500g, 200g)\n2. Dầu xả ABC\n" in D.note(gs), "sizes are listed on the line")
+    check([r["product_id"] for r in D.shortlist(dup, ["dầu"], ["2"])[0]["rows"]] == ["2", "3"], "the pinned post is the one kept")
+    c = {"name": "dầu gội", "ma_dm": 1, "name_dm": "Dầu gội bưởi ABC 500 g"}
+    check(D.apply(c, gs)["product_id"] == "1", "the size in the name tells which post")
+    c = {"name": "dầu gội 1l", "ma_dm": 1, "name_dm": "Dầu gội bưởi ABC 1l"}
+    check(D.apply(c, gs) == {} and c["name"] == "dầu gội 1l", "a size this product does not come in: not a match")
+    c = {"name": "dầu gội", "ma_dm": 1, "name_dm": "Dầu gội bưởi ABC"}
+    check("product_id" not in D.apply(dict(c), gs) and D.apply(dict(c), gs, ["3"])["product_id"] == "3", "size unknown: no id, unless one is pinned")
 
 
 def test_j3() -> None:

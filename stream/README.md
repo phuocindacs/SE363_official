@@ -188,10 +188,12 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
     - Bảng `shop_products` giữ cả giá đang bán và giá gốc trên trang shop, chỉ để tham khảo. LLM không thấy hai giá này,
       vì giá chốt trong live thường khác.
     - Danh mục dài hơn 40 món thì chỉ gửi món đang ghim và các món gần lời host nhất.
-    - Shop đăng một món nhiều lần để chạy khuyến mãi thì chỉ gửi một dòng, bỏ nhãn `[FlashSale]` và phần mô tả dài.
-    - Thử trên 29 món của 8 phiên CeraVe cũ, mỗi bên 3 lượt, danh mục 30 món: tên đúng trung bình 21,7/28 → 25/28 món có
-      trong danh mục. Danh mục còn thiếu một món host có bán, và cả 3 lượt món đó bị ghi thành một món gần giống (không
-      có danh mục thì không bị). Vì vậy chỉ nên nạp danh mục đã đủ món; kênh chưa nạp thì không đổi gì.
+    - Shop đăng một món nhiều lần để chạy khuyến mãi thì chỉ gửi một dòng; các dung tích của một sản phẩm cũng chung một dòng.
+    - LLM ghi tên theo lời host trước, rồi mới chọn dòng khớp. Khớp thì thẻ dùng tên theo danh mục (tên theo lời host vẫn
+      lưu ở `cards.catalog.host_name`); không khớp, hay dung tích host nói không có ở dòng đó, thì giữ tên theo lời host.
+    - Thử trên 28 món của 8 phiên CeraVe cũ, danh mục 30 món, 3 lượt: tên đúng trung bình 21,7 → 25,7. Khi cố tình xoá đúng
+      món đang bán khỏi danh mục (2 lượt) thì tên đúng còn 18, tức là tệ hơn không có danh mục. Vì vậy chỉ nạp cho kênh có
+      danh mục gần đủ các món hay bán trong live; kênh chưa nạp thì không đổi gì.
     - Không có danh mục, tắt, hay đọc danh mục lỗi thì thẻ làm như cũ. Test: `stream/test_shop_catalog.py`.
 11. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 

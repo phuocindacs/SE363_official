@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS cards (
     items           JSONB NOT NULL DEFAULT '[]'::jsonb,  -- 18/12: llm/khai_mon.py (LIVECLIP_ITEMIZE=1), items sold in
                                                          -- the segment {ten, loai, ban, utt_id, t, trich, trich_ok}
     catalog         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- 26/12: llm/danh_muc.py (LIVECLIP_CATALOG=1), the shop product
-                                                         -- the card was matched to {product_id, title, price, list_price}
+                                                         -- the card was matched to {title, host_name, product_id, price, ...}
     model           TEXT NOT NULL DEFAULT '',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (stream_id, product, version)

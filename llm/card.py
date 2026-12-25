@@ -302,7 +302,7 @@ def parse_card(content: str) -> dict:
             **({"prices": [{"gia": to_int_price(x.get("gia")), "loai": str(x.get("loai") or "").strip(),
                             "cau": str(x.get("cau") or "").strip()}
                            for x in (d.get("prices") or []) if isinstance(x, dict)][:12]} if "prices" in d else {}),
-            **({"ma_dm": d.get("ma_dm")} if "ma_dm" in d else {})}
+            **({"ma_dm": d.get("ma_dm"), "name_dm": str(d.get("name_dm") or "")} if "ma_dm" in d else {})}
 
 
 def _fold_text(s: str) -> str:

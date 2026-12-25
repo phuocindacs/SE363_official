@@ -335,7 +335,7 @@ def process_product_event(
             card_info = {} if "raw" in parsed else parsed
         except Exception as ex:  # noqa: BLE001
             print(f"[J3] card error {sid} {pcode}: {ex}", flush=True)
-    catalog = danh_muc.matched(card_info.pop("ma_dm", None), cat_rows)
+    catalog = danh_muc.apply(card_info, cat_rows, ctx.get("pinned_ids"))
     # harness layers 2 and 3 (code only): price quote really in the host's words, a source sentence for each claim
     card_info = product_result.check_card(card_info, prod_lines, [utts[i]["start"] for i in line_utts])
 
