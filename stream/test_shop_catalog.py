@@ -1,14 +1,12 @@
 """Tests for the shop product list (26/12): stream/shop_catalog.py, llm/danh_muc.py and their use in J3.
 
-A made-up shop, 0 API calls, no Postgres and no request to TikTok or Apify.
+A made-up shop, 0 API calls, no Postgres.
 
     python stream/test_shop_catalog.py      # last line must be OK
 """
 from __future__ import annotations
 
 import inspect
-import io
-import json
 import os
 import sys
 import tempfile
@@ -97,37 +95,11 @@ def test_channel() -> None:
     check(S.pinned_ids([{"pop_product_id": "7"}, {"pop_product_id": 0}, {}, {"pop_product_id": 7}]) == ["7"], "pinned ids")
 
 
-def test_files_and_fetch() -> None:
+def test_files() -> None:
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.csv"
         f.write_text("product_id,title,price\n1,Áo gió,299000\n", encoding="utf-8-sig")
         check(S.clean(S.read_file(f), "a")[0]["title"] == "Áo gió", "CSV saved by Excel (BOM) is read")
-    seen = {}
-
-    class R(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    def opener(req, timeout):
-        seen.update(url=req.full_url, auth=req.get_header("Authorization"), body=json.loads(req.data))
-        return R(json.dumps([{"product_id": "1", "title": "Áo gió"}]).encode())
-
-    old = os.environ.get("APIFY_TOKEN")
-    os.environ["APIFY_TOKEN"] = "thu"
-    try:
-        got = S.fetch("https://shop.tiktok.com/vn/store/shop-thu/8600000000000000001", 50, opener)
-        check(got[0]["title"] == "Áo gió" and seen["body"]["maxProductsPerShop"] == 50, "fetch asks for one store, capped")
-        check(seen["auth"] == "Bearer thu" and "thu" not in seen["url"].split("?")[1], "the token is not in the address")
-        try:
-            S.fetch("https://example.com/vn/store/x/1", 5, opener)
-            check(False, "a link outside TikTok Shop is refused")
-        except SystemExit:
-            check(True, "a link outside TikTok Shop is refused")
-    finally:
-        os.environ.pop("APIFY_TOKEN") if old is None else os.environ.__setitem__("APIFY_TOKEN", old)
 
 
 def test_prompt() -> None:
@@ -174,6 +146,16 @@ def test_shortlist() -> None:
     check("product_id" not in D.apply(dict(c), gs) and D.apply(dict(c), gs, ["3"])["product_id"] == "3", "size unknown: no id, unless one is pinned")
 
 
+def test_combo() -> None:
+    rows = [{"product_id": "1", "title": "Dầu gội bưởi ABC 500g"}, {"product_id": "2", "title": "Combo 2 chai Dầu gội bưởi ABC 500g"},
+            {"product_id": "3", "title": "[KOL] Bộ Dầu gội bưởi ABC 500g & Dầu xả ABC 200g"}]
+    gs = D.shortlist(rows, ["dầu gội"])
+    check([g["title"] for g in gs] == ["Dầu gội bưởi ABC", "Combo 2 chai Dầu gội bưởi ABC 500g", "Bộ Dầu gội bưởi ABC 500g & Dầu xả ABC 200g"],
+          "a combo is its own line and keeps every size")
+    c = {"name": "bộ gội xả", "ma_dm": 3, "name_dm": "Bộ gội xả bưởi ABC 500g + 200g"}
+    check(D.apply(c, gs)["product_id"] == "3" and c["name"].startswith("Bộ gội xả"), "a combo can be matched")
+
+
 def test_j3() -> None:
     import j3_product as J
     old = os.environ.pop("LIVECLIP_CATALOG", None)
@@ -201,7 +183,7 @@ def test_j3() -> None:
 
 
 if __name__ == "__main__":
-    for t in (test_store, test_channel, test_files_and_fetch, test_prompt, test_shortlist, test_j3):
+    for t in (test_store, test_channel, test_files, test_prompt, test_shortlist, test_combo, test_j3):
         t()
     print("OK" if not FAILS else f"FAILED: {len(FAILS)}")
     sys.exit(bool(FAILS))

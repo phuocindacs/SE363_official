@@ -3,16 +3,14 @@
 With LIVECLIP_CATALOG=1, J3 gives the list to the LLM when it makes a product card, so the card picks a real product name
 instead of guessing one from distorted speech-to-text (llm/danh_muc.py). Off by default.
 
-    # a file from the shop, or saved by `fetch`: .json (list of products) or .csv with a header
+    # a file from the shop: .json (list of products) or .csv with a header
     python stream/shop_catalog.py load products.csv --channel cerave.vietnam_official
-    # read a public store page through a third-party reader on Apify (token in APIFY_TOKEN or ~/.apify/token)
-    python stream/shop_catalog.py fetch https://shop.tiktok.com/vn/store/<name>/<id> --out products.json --max 200
     python stream/shop_catalog.py show --channel cerave.vietnam_official
 
 Columns read: product_id, title (or name), brand, price, original_price (or list_price), product_url (or url). `price` is
 the price on the shop page on the day of the load, kept only for reference: the live price often differs.
 `load` replaces the list of the channel: products missing from the new file are kept but marked inactive (--add keeps them
-active). TikTok's terms do not allow automated collection without permission, so prefer a list given by the shop.
+active). The list comes from the shop itself; nothing here collects data from TikTok.
 """
 from __future__ import annotations
 
@@ -23,16 +21,10 @@ import json
 import os
 import re
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
-
-ACTOR = "luzivanlt~tiktok-shop-scraper"
-STORE = re.compile(r"^https://(?:shop\.tiktok\.com|www\.tiktok\.com/shop)/[a-z]{2}/(?:store|pdp)/\S+$")
-
 
 def enabled() -> bool:
     return os.environ.get("LIVECLIP_CATALOG", "0").strip().lower() in ("1", "true", "yes", "on")
@@ -64,7 +56,7 @@ def _price(v) -> int | None:
 
 
 def clean(raw: list[dict], source: str) -> list[dict]:
-    """Rows of a file or of the reader -> rows of shop_products; no title is skipped, the last duplicate id wins."""
+    """Rows of a file -> rows of shop_products; no title is skipped, the last duplicate id wins."""
     out: dict[str, dict] = {}
     for r in raw:
         title = " ".join(str(r.get("title") or r.get("name") or "").split())
@@ -127,30 +119,6 @@ def for_room(conn, stream_id: str) -> list[dict]:
         return []
 
 
-def token() -> str:
-    t = os.environ.get("APIFY_TOKEN", "").strip()
-    f = Path.home() / ".apify" / "token"
-    if not t and f.exists():
-        t = f.read_text(encoding="utf-8").strip()
-    if not t:
-        raise SystemExit("No Apify token: put it in ~/.apify/token or APIFY_TOKEN.")
-    return t
-
-
-def fetch(link: str, limit: int, opener=urllib.request.urlopen) -> list[dict]:
-    if not STORE.match(link):
-        raise SystemExit("Need a store link such as https://shop.tiktok.com/vn/store/<name>/<id>")
-    req = urllib.request.Request(
-        f"https://api.apify.com/v2/acts/{ACTOR}/run-sync-get-dataset-items?maxItems={int(limit)}",
-        data=json.dumps({"startUrls": [{"url": link}], "maxProductsPerShop": int(limit)}).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {token()}"}, method="POST")
-    try:
-        with opener(req, timeout=310) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as ex:  # never print the request: it carries the token
-        raise SystemExit(f"Apify answered {ex.code}: {ex.read().decode('utf-8', 'replace')[:300]}") from None
-
-
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -158,18 +126,9 @@ def main() -> None:
     a.add_argument("file", type=Path)
     a.add_argument("--channel", required=True)
     a.add_argument("--add", action="store_true")
-    a = sub.add_parser("fetch")
-    a.add_argument("link")
-    a.add_argument("--out", type=Path, required=True)
-    a.add_argument("--max", type=int, default=200)
     a = sub.add_parser("show")
     a.add_argument("--channel", required=True)
     args = p.parse_args()
-    if args.cmd == "fetch":
-        rows = fetch(args.link, args.max)
-        args.out.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-        print(f"{len(rows)} products saved to {args.out}")
-        return
     conn = common.get_pg_conn(autocommit=True)
     try:
         if args.cmd == "load":

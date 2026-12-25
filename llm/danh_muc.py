@@ -20,12 +20,16 @@ Cách dùng danh mục: trước hết ghi "name" theo lời host, đúng như k
 - "ma_dm": số dòng của đúng sản phẩm host đang bán, hoặc null. Chỉ ghi số khi cùng loại hàng, host có nói một đặc điểm riêng \
 của dòng đó (tên dòng, thành phần, đối tượng dùng, kiểu dáng), và không điều gì host nói trái với dòng đó (khác nồng độ, khác \
 thành phần chính, khác loại da là trái). Chỉ giống công dụng thì chưa đủ. Phân vân giữa hai dòng, hoặc chỉ "gần giống", thì null. \
+Dòng combo, bộ chỉ chọn khi host bán gộp các thứ đó với một giá; bán món lẻ có quà tặng kèm thì chọn dòng món lẻ. \
 Không rõ dung tích thì vẫn chọn được. Số dòng không phải mã giỏ hàng host đọc.
 - "name_dm": khi có ma_dm thì ghi tên theo danh mục, gọn lại, thêm dung tích, combo hay quà mà host có nói; không thì "".
 Không lấy giá hay công dụng từ danh mục.
 
 """
 SIZE = re.compile(r"\(?\b\d+(?:[.,]\d+)?\s?(?:ml|gr?|kg|l)\b\)?", re.I)
+
+
+COMBO = re.compile(r"^(?:combo|bộ|set|cặp)\b|\bcombo\b", re.I)  # shop bán nhiều thứ thành một món
 
 
 def fold(s: str) -> str:
@@ -54,15 +58,19 @@ def distinct(rows: list[dict], pinned: list[str] | None = None) -> list[dict]:
 
 
 def size(title: str) -> str:
-    m = SIZE.search(short(title))
+    """Dung tích trong tên món; combo thì "" vì dung tích là của từng thứ bên trong."""
+    m = None if COMBO.search(short(title)) else SIZE.search(short(title))
     return re.sub(r"[()\s]", "", m[0]).lower() if m else ""
 
 
 def groups(rows: list[dict]) -> list[dict]:
-    """Các dung tích của một sản phẩm thành một dòng: [{title (bỏ dung tích), rows}], giữ thứ tự gặp đầu tiên."""
+    """Các dung tích của một sản phẩm thành một dòng: [{title (bỏ dung tích), rows}], giữ thứ tự gặp đầu tiên. Combo
+    luôn là một dòng riêng, tên giữ nguyên."""
     out: dict[str, dict] = {}
     for r in rows:
-        t = " ".join(SIZE.sub(" ", short(r["title"])).split()).strip(" .,;-_") or short(r["title"])
+        t = short(r["title"])
+        if not COMBO.search(t):
+            t = " ".join(SIZE.sub(" ", t).split()).strip(" .,;-_") or t
         out.setdefault(fold(t), {"title": t, "rows": []})["rows"].append(r)
     return list(out.values())
 
