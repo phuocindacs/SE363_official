@@ -37,6 +37,7 @@ Triển khai theo **[ke_hoach_khung_v2.md](ke_hoach_khung_v2.md)** (Kafka KRaft 
 .venv/Scripts/python.exe stream/test_llm_cost.py
 .venv/Scripts/python.exe stream/test_registry.py
 .venv/Scripts/python.exe stream/test_khai_mon.py   # khai món trong đoạn (18/12): câu trả lời LLM viết sẵn, 0 lượt gọi
+.venv/Scripts/python.exe stream/test_viewer_questions.py   # khách hỏi gì (26/12): câu trả lời LLM viết sẵn, 0 lượt gọi
 .venv/Scripts/python.exe airflow/test_dags.py   # 2 DAG: render lệnh như Airflow, bash -n, argparse của từng script
 .venv/Scripts/python.exe llm/test_providers.py
 docker exec liveclip-spark python3 /app/src/stream/test_j4_rooms.py   # cần pyspark: chạy trong container Spark
@@ -178,7 +179,22 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
      (riêng đọc pha 0,016 USD). Câu nói xong đến lúc có pha: trung vị 12 giây; phát hiện món đến lúc có thẻ: trung vị
      22 giây; hết phòng đến video cuối: 110 giây. Phòng này không có nhãn người nên chỉ cho biết hệ thống chạy ổn, không
      cho biết độ chính xác.
-10. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
+10. Khách hỏi gì (26/12, mặc định tắt): đặt `LIVECLIP_QUESTIONS=1` trong `docker/.env` rồi tạo lại container `spark`.
+   Khi phòng kết thúc, Gemini đọc comment cùng lời host trong 4 phút sau mỗi comment (`llm/hoi_dap.py`, job `questions`
+   trong `llm_calls`), chỉ ra câu nào host chưa trả lời, rồi gom các câu trùng ý. Báo cáo HTML có thêm mục "Khách hỏi gì":
+   mỗi ý hỏi bao nhiêu khách, bao nhiêu câu chưa được trả lời, vào lúc nào.
+   - Chỉ chạy một lần sau buổi, không cảnh báo lúc đang live. Lượt gọi lỗi thì báo cáo chỉ thiếu mục này.
+   - Câu trả lời phải trỏ tới một câu host có thật và nói sau comment; code đếm số khách và số câu, LLM không đếm.
+   - Không lưu mã người xem trong kết quả, không gửi mã người xem cho LLM.
+   - Thử trên 17 buổi (16 đoạn 15 phút của các shop trả lời đều tay, và một phòng đông khách đùa nhiều), đọc lại lời host
+     để đối chiếu 110 comment. Bỏ các ca không rõ: câu máy nói "chưa trả lời" đúng 0,84, tìm được khoảng 0,6 số câu bị bỏ
+     sót (F1 0,69; bản đếm bằng luật 0,27). Tính cả ca không rõ và câu hỏi nửa đùa là sai thì còn 0,67.
+   - Chỉ 1 trong 39 câu là host đã trả lời mà máy nói chưa. Phần sai còn lại là câu khách đùa.
+   - Phòng ít comment thì mục này ngắn hoặc không có gì; có ích nhất ở phòng đông.
+   - Tốn khoảng 0,02 đến 0,05 USD mỗi buổi 30 phút, 7 đến 16 lượt gọi.
+   - Chạy tay cho một phòng cũ: `python stream/viewer_questions.py --stream-id <phòng>`, rồi mở lại báo cáo.
+   - Test: `stream/test_viewer_questions.py`.
+11. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)
 

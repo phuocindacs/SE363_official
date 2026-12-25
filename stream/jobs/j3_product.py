@@ -40,6 +40,7 @@ import llm_hl  # noqa: E402
 import product_result  # noqa: E402
 import providers  # noqa: E402
 import doc_pha  # noqa: E402  (model/doc_pha.py)
+import viewer_questions  # noqa: E402
 import stack  # noqa: E402
 
 # Process-wide singletons
@@ -659,6 +660,7 @@ def run_spark(args) -> None:
         .trigger(processingTime=f"{args.trigger_seconds} seconds")
         .start()
     )
+    viewer_questions.start(args.pg_dsn)  # off unless LIVECLIP_QUESTIONS=1
     print(f"[J3] Started product job (bootstrap={args.bootstrap}, checkpoint={ckpt})", flush=True)
     query.awaitTermination()
 

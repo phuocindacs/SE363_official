@@ -37,7 +37,7 @@ LEVEL_VN = {"dat": "Đạt", "tam": "Tạm", "khong": "Chưa đạt"}
 CHOICE_VN = {"keep": "Giữ", "drop": "Bỏ"}
 SOURCE_VN = {"live": "live thật", "replay": "phát lại", "file": "video có sẵn", "upload": "video tải lên"}
 JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip", "itemize": "Khai món trong đoạn",
-          "phase_read": "Đọc pha"}
+          "phase_read": "Đọc pha", "questions": "Đọc câu khách hỏi"}
 # 17/12: card v7 also lists every price the host said for the product (`prices`: {gia, loai, cau}). The sale price is
 # one pick among them, and the pick changes between LLM calls: on the held-out test (whole chain, 18 priced products,
 # 5 calls) the labeled price was the sale price on 10-12 products but somewhere on the card (sale price or this list)
@@ -117,6 +117,12 @@ def load(dsn: str | None, sid: str) -> dict:
                               COUNT(*) FILTER (WHERE error IS NOT NULL AND error <> '') AS errors
                        FROM llm_calls WHERE stream_id = %s GROUP BY job ORDER BY job""", (sid,))
         llm = _rows(cur)
+        cur.execute("SELECT to_regclass('viewer_questions')")  # no table until the switch was on once
+        asked = {}
+        if cur.fetchone()[0]:
+            cur.execute("SELECT data FROM viewer_questions WHERE stream_id = %s AND status = 'done'", (sid,))
+            row = cur.fetchone()
+            asked = _json(row[0]) if row else {}
     comments, viewers = [], []
     for e in events:
         d = _json(e["payload"]) or {}
@@ -156,7 +162,7 @@ def load(dsn: str | None, sid: str) -> dict:
             j += 1
         c["product"] = starts[j][1] if starts and starts[j][0] <= c["t"] else None
     return {"sid": sid, "session": sess[0], "products": prods, "sentences": sents, "comments": comments,
-            "viewers": viewers, "llm": llm}
+            "viewers": viewers, "llm": llm, "asked": asked}
 
 
 def thumb_data_uri(mp4_rel: str) -> str:
@@ -280,6 +286,27 @@ def segment_items_html(items: list[dict]) -> str:
     return ("<div class='items'><h3>Đoạn này host còn bán / nhắc</h3>"
             "<p class='small mute'>LLM đọc lại lời host trong đoạn của món; món riêng ở đây có thể là món hệ thống đã "
             f"gộp vào món này.</p><ul>{''.join(rows)}</ul></div>")
+
+
+ASKED_ROWS, ASKED_TIMES = 8, 6
+
+
+def asked_html(q: dict) -> str:
+    """26/12: what viewers asked, same questions grouped, the ones the host missed most first."""
+    groups = [g for g in (q or {}).get("groups") or [] if g["missed"] or g["users"] > 1]
+    if not groups:
+        return ""
+    e = lambda s: html.escape(str(s or ""))  # noqa: E731
+    out = []
+    for g in groups[:ASKED_ROWS]:
+        miss = [r for r in g["rows"] if r.get("host_t") is None]
+        times = ", ".join(tc(r["t"]) for r in miss[:ASKED_TIMES]) + (", …" if len(miss) > ASKED_TIMES else "")
+        out.append(f"<tr><td>{e(g['name'])}<div class='mute small'>“{e((miss or g['rows'])[0]['text'])}”</div></td>"
+                   f"<td class='num'>{g['users']}</td><td class='num'>{g['missed'] or ''}</td><td class='t'>{times}</td></tr>")
+    return (f"<section class='asked'><h2>Khách hỏi gì</h2><p class='mute'>{q['questions']} câu khách hỏi, "
+            f"{q['missed']} câu chưa thấy host trả lời trong 4 phút sau đó. Máy đọc nên có thể nhầm: xem lại ở mốc giờ.</p>"
+            "<table><tr><th>Khách hỏi</th><th class='num'>Số khách</th><th class='num'>Chưa trả lời</th><th>Lúc chưa trả lời</th></tr>"
+            + "".join(out) + "</table></section>")
 
 
 def _mean(xs: list[float]) -> float | None:
@@ -438,7 +465,7 @@ th{font-size:12px;color:#5d6470;font-weight:600}.num{text-align:right;font-varia
 .lv{font-weight:700}.lv.dat{color:#157a46}.lv.tam{color:#a86200}.lv.khong{color:#8b929e}.pick{font-size:12px;margin-left:6px}
 .try{font-size:12px;margin-left:6px;padding:1px 7px;border-radius:9px;background:#e8f0fe;color:#1a56b0;font-weight:600}
 details{margin-top:10px}summary{cursor:pointer;color:#5d6470;font-size:13px}.cmts{list-style:none;padding:0;margin:6px 0;font-size:13px}
-.cmts li{padding:2px 0}.cmts .t{display:inline-block;width:52px}.appendix{margin-top:36px;border-top:1px solid #e2e5ea;padding-top:14px}
+.cmts li{padding:2px 0}.cmts .t{display:inline-block;width:52px}.asked{margin-top:26px}.appendix{margin-top:36px;border-top:1px solid #e2e5ea;padding-top:14px}
 @media print{body{margin:0;max-width:none}a{color:inherit;text-decoration:none}details{display:block}details>summary{list-style:none}
 details:not([open])>ul{display:block}.prod{break-before:auto}}
 """
@@ -451,7 +478,7 @@ bởi LiveClip: từng món host bán, giá và công dụng theo lời host, c�
 <h2>Tóm tắt các món</h2>
 <table><tr><th></th><th>Món</th><th class="num">Giá bán</th><th class="num">Bán từ</th><th class="num">Thời gian bán</th><th class="num">Người xem TB</th>
 <th class="num">Clip đạt / tạm</th><th class="num">Clip tốt nhất</th></tr>{''.join(summary) or '<tr><td colspan=8>Phòng chưa có món nào.</td></tr>'}</table>
-{''.join(sections)}{loose_html}{tail}</body></html>"""
+{asked_html(d.get('asked') or {})}{''.join(sections)}{loose_html}{tail}</body></html>"""
 
 
 def main() -> None:

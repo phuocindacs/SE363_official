@@ -13,6 +13,8 @@ for t in $(docker exec liveclip-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap
 done
 docker exec liveclip-postgres psql -U liveclip -qc \
   "TRUNCATE sessions, sentences, products, cards, clips, room_stats, llm_calls, raw_events RESTART IDENTITY CASCADE"
+# made by the jobs on first use, so an older volume may not have it: drop it, J3 makes it again
+docker exec liveclip-postgres psql -U liveclip -qc "DROP TABLE IF EXISTS viewer_questions"
 $COMPOSE up -d --no-deps --force-recreate spark
 # the export worker's consumer does not follow a deleted and recreated live.clips topic: restart it too
 $COMPOSE up -d --no-deps --force-recreate export

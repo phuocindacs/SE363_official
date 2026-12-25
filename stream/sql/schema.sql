@@ -132,6 +132,14 @@ CREATE TABLE IF NOT EXISTS llm_calls (
 );
 CREATE INDEX IF NOT EXISTS idx_llm_calls_stream_job ON llm_calls (stream_id, job);
 
+-- 26/12: what viewers asked and what the host missed, one row per room (stream/viewer_questions.py)
+CREATE TABLE IF NOT EXISTS viewer_questions (
+    stream_id       TEXT PRIMARY KEY,
+    status          TEXT NOT NULL,                         -- running | done | failed
+    data            JSONB NOT NULL DEFAULT '{}'::jsonb,    -- {questions, missed, groups: [{name, n, users, missed, rows}]}
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS model_registry (
     name            TEXT NOT NULL,
     version         TEXT NOT NULL,

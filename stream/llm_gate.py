@@ -7,6 +7,7 @@ Wraps `llm/providers.py` with:
       card: primary -> google/gemini-3.1-flash-lite-preview -> uit-qwen/qwen3.8-27b; clip_judge: primary -> google/gemini-3.1-flash-lite-preview
       itemize (18/12, optional list of the items in a product's segment): no fallback, a failure leaves it empty
       phase_read (25/12, optional, model/doc_pha.py): no fallback, a failure keeps the phases of the usual model
+      questions (26/12, optional, stream/viewer_questions.py, after the room): no fallback, the report skips the section
     A fallback with no key (GEMINI_API_KEY / UIT_LLM_API_KEY, or their key files) is skipped.
   - Per-call timeout cap (default 60s for streaming jobs)
   - Optional disk cache keyed by input_hash (for zero-cost load tests & replay parity)
@@ -33,7 +34,7 @@ import common  # noqa: E402
 common.ensure_repo_paths()
 import providers  # noqa: E402
 
-PRIORITY = {"segment": 0, "resplit": 0, "card": 1, "clip_judge": 2, "itemize": 3, "phase_read": 3}
+PRIORITY = {"segment": 0, "resplit": 0, "card": 1, "clip_judge": 2, "itemize": 3, "phase_read": 3, "questions": 4}
 
 # Approximate USD per 1M tokens (input, output) for cost tracking when the provider does not return the cost.
 # 8/12: the Kaggle proxy returns the cost of each call (usage.cost, nanodollars) and `reported_cost` uses it. The

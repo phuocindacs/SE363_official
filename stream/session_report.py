@@ -57,6 +57,13 @@ def _readiness(dsn: str, stream_id: str) -> tuple[bool, int, int]:
                 (stream_id, CARD_WAIT_MIN),
             )
             n_pending_clips += int(cur.fetchone()[0])
+            # 26/12: the viewers' questions are being read (stream/viewer_questions.py). A row stuck on "running" (J3
+            # restarted in the middle) must not hold the report, hence the same time limit.
+            cur.execute("SELECT to_regclass('viewer_questions')")
+            if cur.fetchone()[0]:
+                cur.execute("SELECT COUNT(*) FROM viewer_questions WHERE stream_id = %s AND status = 'running' "
+                            "AND updated_at > NOW() - make_interval(mins => %s)", (stream_id, CARD_WAIT_MIN))
+                n_pending_clips += int(cur.fetchone()[0])
     return ended, n_open, n_pending_clips
 
 
