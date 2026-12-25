@@ -213,6 +213,12 @@ SCHEMA_UPDATES = [
     "ALTER TABLE cards ADD COLUMN IF NOT EXISTS prices JSONB NOT NULL DEFAULT '[]'::jsonb",
     # 18/12: items the host sold in the product's segment (llm/khai_mon.py, LIVECLIP_ITEMIZE=1)
     "ALTER TABLE cards ADD COLUMN IF NOT EXISTS items JSONB NOT NULL DEFAULT '[]'::jsonb",
+    # 26/12: product list of a channel (stream/shop_catalog.py, LIVECLIP_CATALOG=1) and the product a card matched
+    "ALTER TABLE cards ADD COLUMN IF NOT EXISTS catalog JSONB NOT NULL DEFAULT '{}'::jsonb",
+    "CREATE TABLE IF NOT EXISTS shop_products (channel TEXT NOT NULL, product_id TEXT NOT NULL, title TEXT NOT NULL, "
+    "brand TEXT NOT NULL DEFAULT '', price BIGINT, list_price BIGINT, url TEXT NOT NULL DEFAULT '', "
+    "source TEXT NOT NULL DEFAULT '', active BOOLEAN NOT NULL DEFAULT TRUE, "
+    "fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (channel, product_id))",
 ]
 _SCHEMA_DONE: set[str] = set()
 

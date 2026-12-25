@@ -178,7 +178,21 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
      (riêng đọc pha 0,016 USD). Câu nói xong đến lúc có pha: trung vị 12 giây; phát hiện món đến lúc có thẻ: trung vị
      22 giây; hết phòng đến video cuối: 110 giây. Phòng này không có nhãn người nên chỉ cho biết hệ thống chạy ổn, không
      cho biết độ chính xác.
-10. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
+10. Danh mục sản phẩm của shop (26/12, mặc định tắt): nạp một lần cho mỗi kênh, các phiên sau của kênh dùng lại. Đặt
+    `LIVECLIP_CATALOG=1` trong `docker/.env` rồi tạo lại container `spark`. Khi đó J3 gửi kèm danh sách tên món của shop
+    lúc làm thẻ (`llm/danh_muc.py`) để thẻ ghi đúng tên chính thức; món khớp được lưu ở `cards.catalog`.
+    - Nạp: `python stream/shop_catalog.py load products.csv --channel <kênh>` (CSV hay JSON, cột `product_id, title, brand,
+      price, original_price`). Xem lại: `python stream/shop_catalog.py show --channel <kênh>`. Lệnh `fetch` đọc trang shop
+      qua dịch vụ ngoài (cần khoá riêng). Nên dùng danh sách shop đưa: điều khoản của TikTok không cho tự thu thập khi
+      chưa được phép.
+    - Bảng `shop_products` giữ cả giá đang bán và giá gốc trên trang shop, chỉ để tham khảo. LLM không thấy hai giá này,
+      vì giá chốt trong live thường khác.
+    - Danh mục dài hơn 40 món thì chỉ gửi món đang ghim và các món gần lời host nhất.
+    - Thử trên 29 món của 8 phiên CeraVe cũ, danh mục 19 món (thiếu dòng dưỡng sáng), mỗi bên 3 lượt: tên đúng 19/24 → 22/24
+      món có trong danh mục. Đổi lại, món không có trong danh mục dễ bị ghép nhầm vào một dòng gần giống: 1/5 → 2/5.
+      Vì vậy phần này còn tắt, và danh mục cần đủ món thì mới nên bật.
+    - Không có danh mục, tắt, hay đọc danh mục lỗi thì thẻ làm như cũ. Test: `stream/test_shop_catalog.py`.
+11. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)
 

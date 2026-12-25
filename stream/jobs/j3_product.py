@@ -30,11 +30,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stream"))
 import common  # noqa: E402
 import llm_gate  # noqa: E402
+import shop_catalog  # noqa: E402
 
 common.ensure_repo_paths()
 import card  # noqa: E402
 import cham_clip  # noqa: E402
 import chon_hl  # noqa: E402
+import danh_muc  # noqa: E402
 import khai_mon  # noqa: E402
 import llm_hl  # noqa: E402
 import product_result  # noqa: E402
@@ -298,6 +300,10 @@ def process_product_event(
     prod_lines = [f"[{card.mmss(utts[i]['start'])}] {texts.get(utts[i]['utt_id'], '')}" for i in line_utts]
     item = {"key": pcode, "stream_id": sid, "unit": u["unit"], "side": "online",
             "shop": u["shop"], "lines": prod_lines}
+    # 26/12: the shop's own product list (LIVECLIP_CATALOG=1), so the card picks a real product name
+    cat_rows = danh_muc.shortlist(ctx.get("catalog") or [], prod_lines, ctx.get("pinned_ids"))
+    if cat_rows:
+        item["danh_muc"] = cat_rows
     card_body = card.body_for(item, ca)
 
     # Step 2b (18/12): itemize the segment (prompt khai_v6), in its own thread while the card and clips run
@@ -329,6 +335,7 @@ def process_product_event(
             card_info = {} if "raw" in parsed else parsed
         except Exception as ex:  # noqa: BLE001
             print(f"[J3] card error {sid} {pcode}: {ex}", flush=True)
+    catalog = danh_muc.matched(card_info.pop("ma_dm", None), cat_rows)
     # harness layers 2 and 3 (code only): price quote really in the host's words, a source sentence for each claim
     card_info = product_result.check_card(card_info, prod_lines, [utts[i]["start"] for i in line_utts])
 
@@ -409,6 +416,7 @@ def process_product_event(
         "product": pcode,
         "version": version,
         "card": card_info,
+        "catalog": catalog,
         "card_model": ca.model,
         "row": built["row"],
         "clips": built["clips"],
@@ -498,6 +506,8 @@ def load_session_ctx_pg(conn, sid: str) -> dict[str, Any]:
         "pin_times": _pin_times_from_events(shop_events),
         "viewers": viewers,
         "prod_names": prod_names,
+        "catalog": shop_catalog.for_room(conn, sid),
+        "pinned_ids": shop_catalog.pinned_ids(shop_events),
     }
 
 
@@ -519,22 +529,24 @@ def persist_product_result_pg(conn, result: dict[str, Any]) -> None:
         cur.execute(
             "INSERT INTO cards (stream_id, product, version, name, brand, category, sale_price, list_price, "
             "claims, claim_sources, price_hint, price_time, sale_quote, sale_quote_ok, sale_quote_t, prices, items, "
-            "model) "
+            "catalog, model) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s, %s, %s, %s::jsonb, "
-            "%s::jsonb, %s) "
+            "%s::jsonb, %s::jsonb, %s) "
             "ON CONFLICT (stream_id, product, version) DO UPDATE SET "
             "name=EXCLUDED.name, brand=EXCLUDED.brand, category=EXCLUDED.category, "
             "sale_price=EXCLUDED.sale_price, list_price=EXCLUDED.list_price, claims=EXCLUDED.claims, "
             "claim_sources=EXCLUDED.claim_sources, "
             "price_hint=EXCLUDED.price_hint, price_time=EXCLUDED.price_time, "
             "sale_quote=EXCLUDED.sale_quote, sale_quote_ok=EXCLUDED.sale_quote_ok, "
-            "sale_quote_t=EXCLUDED.sale_quote_t, prices=EXCLUDED.prices, items=EXCLUDED.items, model=EXCLUDED.model",
+            "sale_quote_t=EXCLUDED.sale_quote_t, prices=EXCLUDED.prices, items=EXCLUDED.items, "
+            "catalog=EXCLUDED.catalog, model=EXCLUDED.model",
             (sid, pcode, version, ci.get("name") or "", ci.get("brand") or "", ci.get("category") or "",
              ci.get("sale_price"), ci.get("list_price"), json.dumps(ci.get("claims") or [], ensure_ascii=False),
              json.dumps(ci.get("claim_sources") or [], ensure_ascii=False), ci.get("price_hint") or "",
              ci.get("price_time") or "", ci.get("sale_quote") or "", ci.get("sale_quote_ok"), ci.get("sale_quote_t"),
              json.dumps(ci.get("prices") or [], ensure_ascii=False),
-             json.dumps(result.get("items") or [], ensure_ascii=False), result.get("card_model") or ""),
+             json.dumps(result.get("items") or [], ensure_ascii=False),
+             json.dumps(result.get("catalog") or {}, ensure_ascii=False), result.get("card_model") or ""),
         )
         for cm in result.get("clip_msgs") or []:
             cur.execute(

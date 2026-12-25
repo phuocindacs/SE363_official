@@ -67,9 +67,26 @@ CREATE TABLE IF NOT EXISTS cards (
     prices          JSONB NOT NULL DEFAULT '[]'::jsonb,  -- 8/12: card v7, every price the host said {gia, loai, cau}
     items           JSONB NOT NULL DEFAULT '[]'::jsonb,  -- 18/12: llm/khai_mon.py (LIVECLIP_ITEMIZE=1), items sold in
                                                          -- the segment {ten, loai, ban, utt_id, t, trich, trich_ok}
+    catalog         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- 26/12: llm/danh_muc.py (LIVECLIP_CATALOG=1), the shop product
+                                                         -- the card was matched to {product_id, title, price, list_price}
     model           TEXT NOT NULL DEFAULT '',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (stream_id, product, version)
+);
+
+-- 26/12: product list of a TikTok channel, kept between live sessions (stream/shop_catalog.py)
+CREATE TABLE IF NOT EXISTS shop_products (
+    channel         TEXT NOT NULL,
+    product_id      TEXT NOT NULL,
+    title           TEXT NOT NULL,
+    brand           TEXT NOT NULL DEFAULT '',
+    price           BIGINT,                              -- price on the shop page when fetched, not the live price
+    list_price      BIGINT,                              -- price before discount on the shop page
+    url             TEXT NOT NULL DEFAULT '',
+    source          TEXT NOT NULL DEFAULT '',
+    active          BOOLEAN NOT NULL DEFAULT TRUE,       -- FALSE when a later full load no longer has the product
+    fetched_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (channel, product_id)
 );
 
 CREATE TABLE IF NOT EXISTS clips (
