@@ -149,6 +149,12 @@ def test_shortlist() -> None:
     rows = [{"product_id": str(i), "title": f"Áo thun mẫu {i}"} for i in range(60)] + [{"product_id": "99", "title": "Áo gió chống nước"}]
     got = D.shortlist(rows, ["áo gió này chống nước nha"], ["58"], 10)
     check(len(got) == 10 and got[0]["product_id"] == "58" and got[1]["product_id"] == "99", "long list: pinned, then closest")
+    dup = [{"product_id": "1", "title": "[FlashSale] Áo gió hai lớp chống nước ABC 500g. Áo mặc bền, đẹp_Thời trang"},
+           {"product_id": "2", "title": "|ĐỘC QUYỀN| [KOL] Áo gió hai lớp chống nước abc 500G, giao nhanh"},
+           {"product_id": "3", "title": "Áo gió hai lớp chống nước ABC 200g"}]
+    check(D.short(dup[0]["title"]) == "Áo gió hai lớp chống nước ABC 500g", "promotion tags and the description are cut")
+    check([r["product_id"] for r in D.shortlist(dup, ["áo"])] == ["1", "3"], "one line for a product posted twice, sizes kept apart")
+    check([r["product_id"] for r in D.shortlist(dup, ["áo"], ["2"])] == ["2", "3"], "the pinned post is the one kept")
     check(D.shortlist(rows[:5], ["gì đó"], ["3"]) == rows[:5], "short list is sent whole, in order")
 
 
