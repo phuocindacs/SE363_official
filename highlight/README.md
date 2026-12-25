@@ -376,7 +376,7 @@ nặng như nhau. Trong bốn tiêu chí, chỉ "lý do để mua" tách rõ đ�
   không Đạt còn 1,7% (để mặc định là 6,3%), chất lượng ngang (F1 so hội đồng LLM 0,761 cả hai). Clip quanh 60 điểm vẫn có
   thể đổi mức nếu tên món đưa vào câu hỏi khác đi giữa hai lần chạy.
 - Bật: `run_session.py --clip-prompt clip_j5`, hoặc `LIVECLIP_CLIP_PROMPT=clip_j5` khi chạy live. Test:
-  `stream/test_clip_j5.py`. Chưa chạy trong phòng live thật.
+  `stream/test_clip_j5.py`. Đã chạy một phòng live thật 25 phút (25/12, `stream/README.md`, mục 9).
 
 ## LLM chấm clip không suy nghĩ (27/11)
 

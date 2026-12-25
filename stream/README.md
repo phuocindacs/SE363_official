@@ -162,7 +162,7 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
 8. Chấm clip bản `clip_j4` (24/12, mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_j4` trong `docker/.env` rồi tạo lại
    container `spark`. Vẫn một lượt Gemini mỗi clip như `clip_j2`, thêm hai chỗ (`highlight/README.md`, mục "Chấm clip
    bản clip_j4"): gắn nhãn "có cảnh thử món" trên trang và báo cáo, và chỉ trừ điểm câu lạc đề khi model pha cũng xếp
-   câu đó vào nhóm KHAC. Chưa chạy trong phòng live thật.
+   câu đó vào nhóm KHAC.
    - Bản `clip_j5` (25/12, cũng mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_j5`. Cùng câu hỏi với `clip_j4`, nhưng tính một
      điểm trên 100, xếp clip theo điểm và ghi rõ từng mục trên trang (`highlight/README.md`, mục "Điểm clip trên 100").
 9. Gemini đọc thêm pha (25/12, mặc định tắt): đặt `LIVECLIP_PHASE_LLM=1` trong `docker/.env` rồi tạo lại container
@@ -172,7 +172,12 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    - Chỉ nhãn pha của câu đổi. Thẻ món và clip giữ nguyên, vì công thức chọn clip không tốt lên theo pha mới.
    - Chạy song song với thẻ và chấm clip; khúc đã đọc không hỏi lại. Tốn khoảng 0,06 USD mỗi 1.000 câu.
    - Lượt gọi lỗi thì câu giữ pha của model thường. `LIVECLIP_PHASE_LLM_PROVIDER` trống thì theo thẻ món.
-   - Mới kiểm bằng `stream/test_pha_gemini.py` và một lượt gọi thật, chưa chạy trong phòng live.
+   - Test: `stream/test_pha_gemini.py`.
+   - Phòng live thật `tt_cerave.vietnam_official_20261225_1423` (25 phút), bật cùng lúc `clip_j5`, khai món, dấu câu và
+     J3 xử lý 4 món song song: 238/238 câu có pha, 7 món, 17 clip (9 Đạt, 8 Tạm) xuất đủ, 51 lượt gọi AI 0 lỗi, 0,19 USD
+     (riêng đọc pha 0,016 USD). Câu nói xong đến lúc có pha: trung vị 12 giây; phát hiện món đến lúc có thẻ: trung vị
+     22 giây; hết phòng đến video cuối: 110 giây. Phòng này không có nhãn người nên chỉ cho biết hệ thống chạy ổn, không
+     cho biết độ chính xác.
 10. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)
