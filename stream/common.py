@@ -235,7 +235,8 @@ ENV_OVERRIDES = {
                             "min_run": "LIVECLIP_SEG_MIN_RUN"},
     ("prompt", "card"): {"provider": "LIVECLIP_CARD_PROVIDER", "model": "LIVECLIP_CARD_MODEL",
                          "prompt": "LIVECLIP_CARD_PROMPT"},
-    ("prompt", "clip_judge"): {"provider": "LIVECLIP_CLIP_PROVIDER", "model": "LIVECLIP_CLIP_MODEL"},
+    ("prompt", "clip_judge"): {"provider": "LIVECLIP_CLIP_PROVIDER", "model": "LIVECLIP_CLIP_MODEL",
+                               "prompt": "LIVECLIP_CLIP_PROMPT"},
     ("prompt", "itemize"): {"provider": "LIVECLIP_ITEMIZE_PROVIDER", "model": "LIVECLIP_ITEMIZE_MODEL"},
 }
 

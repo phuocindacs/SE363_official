@@ -423,3 +423,42 @@ Trên chữ Gipformer LightGBM hơn PhoBERT +0,020 [+0,002, +0,036], 4/5 phiên 
 chạy live bằng Gipformer (CPU) không mất gì ở khâu pha; trọng số Gipformer có sẵn ở
 `data/phase_runs/20261125_0146/runs/g3oof_f*/model`. Pipeline mặc định vẫn PhoWhisper. Vị trí trong món (bộ F) của bản
 Gipformer vẫn lấy từ tách món Gemini trên chữ PhoWhisper (chưa chạy Gemini trên chữ Gipformer; bộ F chỉ góp ~4%).
+
+## Gemini đọc thêm pha (25/12, `model/doc_pha.py`)
+
+Câu hỏi: một LLM đọc chữ theo đúng định nghĩa 7 pha thì có giúp gì cho PhoBERT + LightGBM không?
+
+Cách làm: Gemini 3 Flash (suy nghĩ `minimal`) đọc từng khúc 40 câu, trả một pha cho mỗi câu. Pha của câu, của 2 câu
+trước và 2 câu sau thành bộ đặc trưng G, thêm vào bộ A–F. LightGBM giữ nguyên tham số và 50 vòng.
+
+Train + dev, bỏ từng shop ra (12 shop, 12.226 câu), macro-F1 3 nhóm:
+
+| Cách | macro-F1 | BAN | GIA_CHOT | KHAC |
+|---|---|---|---|---|
+| PhoBERT + LightGBM | 0,799 | 0,78 | 0,80 | 0,81 |
+| Gemini một mình | 0,784 | 0,73 | 0,82 | 0,81 |
+| **Ghép cả ba** | **0,842** | 0,83 | 0,85 | 0,85 |
+
+Test (5 shop, 3.884 câu), chạy sau khi đã khoá prompt và tham số; Gemini đọc 3 lần để xem có may rủi không:
+
+| Cách | macro-F1 | BAN | GIA_CHOT | KHAC | hơn [95%] | shop hơn / kém |
+|---|---|---|---|---|---|---|
+| PhoBERT + LightGBM | 0,815 | 0,81 | 0,87 | 0,77 | | |
+| Gemini một mình | 0,783 | 0,77 | 0,85 | 0,73 | −0,033 [−0,047; −0,022] | 0 / 4 |
+| **Ghép, lần 1** | **0,842** | 0,84 | 0,90 | 0,79 | +0,027 [+0,016; +0,035] | 5 / 0 |
+| Ghép, lần 2 | 0,839 | 0,84 | 0,90 | 0,78 | +0,024 [+0,012; +0,033] | 4 / 0 |
+| Ghép, lần 3 | 0,841 | 0,84 | 0,90 | 0,79 | +0,026 [+0,012; +0,034] | 4 / 1 |
+
+- Gemini một mình kém PhoBERT + LightGBM, nhưng hai bên sai ở những câu khác nhau nên ghép lại thì hơn cả hai.
+- Đọc nhiều lượt hay cho suy nghĩ kỹ hơn chỉ thêm dưới 0,01 trên train + dev, nên giữ một lượt.
+- **Clip không tốt lên theo.** Trên train + dev, cắt clip bằng pha mới thì số món có clip trùng clip người chọn không
+  tăng. Đưa cả pha đúng hoàn toàn vào công thức cắt clip cũng gần như vậy: chỗ giới hạn clip là mốc món và công thức,
+  không phải pha. Vì vậy khi chạy live chỉ nhãn pha của câu dùng bản ghép, còn clip vẫn cắt như cũ.
+
+Tốn khoảng 0,06 USD mỗi 1.000 câu. Mặc định tắt, bật bằng `LIVECLIP_PHASE_LLM=1` (xem `stream/README.md`). Làm lại:
+
+```bash
+.venv/Scripts/python model/doc_pha.py run --provider kaggle     # đọc train, dev, test → data/phase/gemini_pha/
+.venv/Scripts/python model/stack.py cv   --run 20261125_0105 --gem data/phase/gemini_pha --sets F --rounds 50
+.venv/Scripts/python model/stack.py save --run 20261125_0105 --gem data/phase/gemini_pha --set F --rounds 50
+```

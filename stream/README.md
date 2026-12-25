@@ -147,6 +147,8 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    `llm_calls`). Lượt này liệt kê những thứ host bán trong đoạn của món (món chính, món riêng, biến thể, combo, quà
    tặng), kèm câu bắt đầu và lời host, rồi lưu vào `cards.items`. Báo cáo HTML hiện danh sách này dưới thẻ món
    ("Đoạn này host còn bán / nhắc") khi có từ 2 mục trở lên hoặc có một món riêng.
+   - Trang phòng live cũng hiện (25/12): món riêng nằm ngay trên thẻ món ("Đoạn này host còn bán"), bấm mốc giờ để tua tới;
+     biến thể, combo, quà tặng xếp gọn bên dưới.
    - Lượt này không làm tách món tốt hơn: F1 giữ nguyên. Nó làm lỗi gộp lộ ra trên báo cáo.
    - Tập kiểm tra giữ riêng: 4/5 món bị gộp được khai đúng tên, với mốc trong quãng thật ±30 giây (chỉ tên đoạn: 1/5).
      Trung bình 2,33 mục mỗi món đoán, 7% mục thừa.
@@ -157,13 +159,36 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    - Phòng live thật `tt_cool.coolmate_20261221_0345` (15 phút): 3 món, 3 lượt khai, 0 lỗi, 0,006 USD. Báo cáo hiện mục
      này ở 2 món; đoạn set bộ có thêm "áo khoác gió mã 3" host bán lẻ ngay trong đoạn.
    - Lỗi hay câu trả lời hỏng thì món chỉ không có danh sách; thẻ và clip không đổi.
-8. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
+8. Chấm clip bản `clip_j4` (24/12, mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_j4` trong `docker/.env` rồi tạo lại
+   container `spark`. Vẫn một lượt Gemini mỗi clip như `clip_j2`, thêm hai chỗ (`highlight/README.md`, mục "Chấm clip
+   bản clip_j4"): gắn nhãn "có cảnh thử món" trên trang và báo cáo, và chỉ trừ điểm câu lạc đề khi model pha cũng xếp
+   câu đó vào nhóm KHAC.
+   - Bản `clip_j5` (25/12, cũng mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_j5`. Cùng câu hỏi với `clip_j4`, nhưng tính một
+     điểm trên 100, xếp clip theo điểm và ghi rõ từng mục trên trang (`highlight/README.md`, mục "Điểm clip trên 100").
+9. Gemini đọc thêm pha (25/12, mặc định tắt): đặt `LIVECLIP_PHASE_LLM=1` trong `docker/.env` rồi tạo lại container
+   `spark`. Khi một món bán xong, J3 nhờ Gemini đọc pha của các câu tới lúc đó, mỗi lượt 40 câu (`model/doc_pha.py`, job
+   `phase_read` trong `llm_calls`), rồi LightGBM ghép với PhoBERT (`model/stack_g3_gem.*`).
+   - Tập kiểm tra giữ riêng: macro-F1 3 nhóm 0,815 → 0,84 (3 lần đọc: 0,842; 0,839; 0,841). Số đầy đủ ở `model/README.md`.
+   - Chỉ nhãn pha của câu đổi. Thẻ món và clip giữ nguyên, vì công thức chọn clip không tốt lên theo pha mới.
+   - Chạy song song với thẻ và chấm clip; khúc đã đọc không hỏi lại. Tốn khoảng 0,06 USD mỗi 1.000 câu.
+   - Lượt gọi lỗi thì câu giữ pha của model thường. `LIVECLIP_PHASE_LLM_PROVIDER` trống thì theo thẻ món.
+   - Test: `stream/test_pha_gemini.py`.
+   - Phòng live thật `tt_cerave.vietnam_official_20261225_1423` (25 phút), bật cùng lúc `clip_j5`, khai món, dấu câu và
+     J3 xử lý 4 món song song: 238/238 câu có pha, 7 món, 17 clip (9 Đạt, 8 Tạm) xuất đủ, 51 lượt gọi AI 0 lỗi, 0,19 USD
+     (riêng đọc pha 0,016 USD). Câu nói xong đến lúc có pha: trung vị 12 giây; phát hiện món đến lúc có thẻ: trung vị
+     22 giây; hết phòng đến video cuối: 110 giây. Phòng này không có nhãn người nên chỉ cho biết hệ thống chạy ổn, không
+     cho biết độ chính xác.
+10. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)
 
 - Pha J1: 939/939 câu, lệch xác suất so với `phobert.jsonl` ≤ 0,00001.
 - **Tốc độ J1 (đo 27/11 tối):** PhoBERT 5 model trên CPU máy này ~1,1 câu/giây (8 luồng; 4 luồng 0,8, 16 luồng 0,8; host và container như nhau: một lượt 1 model 32 câu × 256 token mất ~8 giây). int8 động nhanh 1,6 lần nhưng đổi nhãn 12/96 câu: không dùng. Live thật cần ~0,13 câu/giây mỗi phòng, nên một máy theo kịp ~5–8 phòng.
 - J1 giờ chạy PhoBERT trong process driver (`foreachBatch`), nạp model một lần; bước stateful chỉ gom câu + ngữ cảnh ±2 câu (dòng `pending`). Trước đó model nằm trong worker của `applyInPandasWithState` và bị nạp lại mỗi micro-batch. `maxOffsetsPerTrigger` 120 (`J1_MAX_OFFSETS`), `J1_THREADS` 8.
+- **Tăng tốc 25/12:** J1 cho PhoBERT đọc mỗi lượt 8 câu thay vì 64. Một câu dài làm cả lượt phải dài theo, nên lượt nhỏ
+  nhanh hơn: 48 câu, 5 model, 8 luồng từ 2,0 lên 2,9 câu/giây; 48/48 câu giữ nguyên nhãn, xác suất lệch dưới 0,000001.
+  J3 xử lý 4 món cùng lúc (`J3_WORKERS`, đặt 1 là như cũ), và bỏ qua phiên bản món đã bị thay ngay trong cùng một lô.
+  Trước đó J3 làm từng món một nên món sau phải chờ món trước, dù mỗi thẻ chỉ mất khoảng 7 giây gọi LLM.
 - **Tốc độ phát lại khi demo: ×5.** Đo trên 20 phút đầu prettyskin: trễ pha trung vị 22 giây, p90 27 giây, xong cùng lúc phát lại. ×10 không theo kịp (cần 1,3 câu/giây; trễ trung vị ~100 giây, tối đa 213 giây). Đo lại: `bash stream/reset.sh` rồi `replay.py --speed 5 --end 1200`, đọc `sentences.lag_s`.
 - Đo tốc độ PhoBERT không cần Kafka: `load_test.py --offline-bench --copies 1 --sample 96 --threads 4 8 12 16`.
 - Tách món J2: 17 món (offline 15: tách combo m01 thành 2, thêm kem đêm Retinal), 89,6% câu cùng món.

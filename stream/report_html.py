@@ -36,7 +36,8 @@ import common  # noqa: E402
 LEVEL_VN = {"dat": "Đạt", "tam": "Tạm", "khong": "Chưa đạt"}
 CHOICE_VN = {"keep": "Giữ", "drop": "Bỏ"}
 SOURCE_VN = {"live": "live thật", "replay": "phát lại", "file": "video có sẵn", "upload": "video tải lên"}
-JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip", "itemize": "Khai món trong đoạn"}
+JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip", "itemize": "Khai món trong đoạn",
+          "phase_read": "Đọc pha"}
 # 17/12: card v7 also lists every price the host said for the product (`prices`: {gia, loai, cau}). The sale price is
 # one pick among them, and the pick changes between LLM calls: on the held-out test (whole chain, 18 priced products,
 # 5 calls) the labeled price was the sale price on 10-12 products but somewhere on the card (sale price or this list)
@@ -76,6 +77,12 @@ def _json(v: Any) -> Any:
     return json.loads(v) if isinstance(v, str) else v
 
 
+def points_line(p: dict) -> str:
+    """clip_j5: the four parts of the clip's score in one line, and what it still needs to pass."""
+    parts = [f"{m['ten']} {m['diem']}/{m['toi_da']} ({m['vi']})" for m in p.get("muc") or []]
+    return "; ".join(parts) + (f". Để Đạt: {p['thieu']}" if p.get("thieu") else "")
+
+
 def load(dsn: str | None, sid: str) -> dict:
     """Everything the report shows, read from Postgres in one connection."""
     with common.get_pg_conn(dsn) as conn, conn.cursor() as cur:
@@ -93,9 +100,12 @@ def load(dsn: str | None, sid: str) -> dict:
         prods = [p for p in _rows(cur) if p["status"] != "dropped"]
         cur.execute("""
             SELECT product, version, seg_no, rank, status, "start", "end", why, flags, lufs_before, file, export_error,
-                   shop_choice, viewers_avg
+                   shop_choice, viewers_avg,
+                   COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on,
+                   scores->'points' AS points
             FROM clips WHERE stream_id = %s
-            ORDER BY product, seg_no, CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
+            ORDER BY product, (scores->'points'->>'tong')::numeric DESC NULLS LAST, seg_no,
+                     CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
         clips = _rows(cur)
         cur.execute('SELECT utt_id, "start", "end", product FROM sentences WHERE stream_id = %s ORDER BY "start"',
                     (sid,))
@@ -343,7 +353,8 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
         seg_items = segment_items(p)
         any_items = any_items or bool(seg_items)
         cards = []
-        for c in p["clips"]:
+        for rank, c in enumerate(p["clips"], 1):
+            pts = _json(c.get("points")) or {}
             img = thumb_data_uri(c.get("file") or "") if thumbs else ""
             href = clip_link(c.get("file") or "")
             pic = f"<img src='{img}' alt=''>" if img else "<div class='noimg'>chưa có ảnh</div>"
@@ -352,10 +363,13 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
             choice = CHOICE_VN.get(c.get("shop_choice") or "", "")
             cards.append(
                 f"<div class='clip'>{pic}<div><div class='lv {e(c['status'])}'>{e(LEVEL_VN.get(c['status'], c['status']))}"
+                + (f" · hạng {rank} · {pts['tong']}/100 điểm" if pts else "") +
                 f"<span class='mute'> · lần bán {c['seg_no']} · {tc(c['start'])}–{tc(c['end'])}, "
                 f"{round(float(c['end']) - float(c['start']))} giây</span>"
+                + (" <span class='try'>có cảnh thử món</span>" if c.get("try_on") else "")
                 + (f" <span class='pick'>Shop: {e(choice)}</span>" if choice else "") + "</div>"
-                f"<p>{e(c.get('why') or '')}</p>"
+                + (f"<p class='small'>{e(points_line(pts))}</p>" if pts else "")
+                + f"<p>{e(c.get('why') or '')}</p>"
                 + (f"<p class='mute small'>Lưu ý kỹ thuật: {e(flags)}</p>" if flags else "")
                 + (f"<p class='small'><a href='{e(href)}'>Mở clip</a></p>" if href else
                    f"<p class='mute small'>Chưa xuất file{': ' + e(c['export_error']) if c.get('export_error') else ''}</p>")
@@ -422,6 +436,7 @@ th{font-size:12px;color:#5d6470;font-weight:600}.num{text-align:right;font-varia
 .clip img,.noimg{width:96px;aspect-ratio:9/16;object-fit:cover;border-radius:8px;display:block;background:#1d2128}
 .noimg{color:#9aa1ad;font-size:11px;display:grid;place-items:center;text-align:center}
 .lv{font-weight:700}.lv.dat{color:#157a46}.lv.tam{color:#a86200}.lv.khong{color:#8b929e}.pick{font-size:12px;margin-left:6px}
+.try{font-size:12px;margin-left:6px;padding:1px 7px;border-radius:9px;background:#e8f0fe;color:#1a56b0;font-weight:600}
 details{margin-top:10px}summary{cursor:pointer;color:#5d6470;font-size:13px}.cmts{list-style:none;padding:0;margin:6px 0;font-size:13px}
 .cmts li{padding:2px 0}.cmts .t{display:inline-block;width:52px}.appendix{margin-top:36px;border-top:1px solid #e2e5ea;padding-top:14px}
 @media print{body{margin:0;max-width:none}a{color:inherit;text-decoration:none}details{display:block}details>summary{list-style:none}
