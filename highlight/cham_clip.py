@@ -215,6 +215,12 @@ def derive(ans: dict, u: dict, c: dict) -> dict:
     return {**sc, "points": points(sc)} if PROMPT_VERSION == "clip_j5" else sc
 
 
+def plain_ids(text: str, utts: list[dict]) -> str:
+    """Đổi mã câu (s0132) trong lời nhận xét thành giờ của câu trong buổi (12:57): người xem không biết mã câu là gì."""
+    at = {x["utt_id"]: int(x["start"]) for x in utts}
+    return re.sub(r"\bs\d{4,}\b", lambda m: f"{at[m[0]] // 60}:{at[m[0]] % 60:02d}" if m[0] in at else m[0], text)
+
+
 def derive_j2(ans: dict, u: dict, c: dict) -> dict:
     """Điểm 5 tiêu chí tính từ bằng chứng của clip_j2, theo đúng chữ của thang điểm. Mã câu ngoài clip bị bỏ."""
     utts = u["utts"]
@@ -251,7 +257,7 @@ def derive_j2(ans: dict, u: dict, c: dict) -> dict:
     c4 = 0 if off_s > 10 or off_s >= dur / 2 else 1 if off_s > 3 else 2
     gia, deal = ok(ans.get("gia")), ok(ans.get("uu_dai")) or ok(ans.get("keu_chot"))
     c5 = 2 if gia and deal else 1 if gia or deal or ok(ans.get("gia_mo_ho")) else 0
-    return {"c1": c1, "c2": c2, "c3": c3, "c4": c4, "c5": c5, "why": str(ans.get("why") or "")[:300],
+    return {"c1": c1, "c2": c2, "c3": c3, "c4": c4, "c5": c5, "why": plain_ids(str(ans.get("why") or ""), utts)[:300],
             "evidence": {"ten": ten, "ten_s": round(off(ten), 1) if ten else None, "ma": ma, "cong_dung": cd,
                          "thu": ok(ans.get("thu")), "lac_de": ld, "lac_de_s": round(off_s, 1),
                          "mo_tron": tron[0], "ket_tron": tron[1], "gia": gia, "uu_dai_chot": deal,

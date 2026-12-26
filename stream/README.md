@@ -164,7 +164,7 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
    bản clip_j4"): gắn nhãn "có cảnh thử món" trên trang và báo cáo, và chỉ trừ điểm câu lạc đề khi model pha cũng xếp
    câu đó vào nhóm KHAC.
    - Bản `clip_j5` (25/12, cũng mặc định tắt): đặt `LIVECLIP_CLIP_PROMPT=clip_j5`. Cùng câu hỏi với `clip_j4`, nhưng tính một
-     điểm trên 100, xếp clip theo điểm và ghi rõ từng mục trên trang (`highlight/README.md`, mục "Điểm clip trên 100").
+     điểm trên 100, xếp clip Đạt trước Tạm rồi theo điểm, và ghi rõ từng mục trên trang (`highlight/README.md`, mục "Điểm clip trên 100").
 9. Gemini đọc thêm pha (25/12, mặc định tắt): đặt `LIVECLIP_PHASE_LLM=1` trong `docker/.env` rồi tạo lại container
    `spark`. Khi một món bán xong, J3 nhờ Gemini đọc pha của các câu tới lúc đó, mỗi lượt 40 câu (`model/doc_pha.py`, job
    `phase_read` trong `llm_calls`), rồi LightGBM ghép với PhoBERT (`model/stack_g3_gem.*`).

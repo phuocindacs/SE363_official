@@ -356,7 +356,8 @@ hai loại Giới thiệu / Chốt deal.
 
 - **Đạt:** từ 60 điểm và có ít nhất 2 lý do để mua. **Chưa đạt:** dưới 30 điểm, hoặc không biết đang bán gì. Còn lại **Tạm**.
 - Giá không cộng điểm, chỉ ghi chú "có báo giá".
-- Clip xếp theo điểm trong cả món. Trang phòng live và báo cáo ghi hạng, điểm từng mục, và clip còn thiếu gì để Đạt.
+- Clip xếp trong cả món: Đạt trước, rồi Tạm, cùng mức thì theo điểm (điểm cao mà chỉ có một lý do để mua vẫn là Tạm, nên
+  không được đứng trên clip Đạt). Trang phòng live và báo cáo ghi hạng, điểm từng mục, và clip còn thiếu gì để Đạt.
 
 Vì sao đổi: so với nhãn người về clip không đáng đăng, thang cũ cho đạt cả nhiều clip chỉ đọc tên và giá, vì bốn tiêu chí
 nặng như nhau. Trong bốn tiêu chí, chỉ "lý do để mua" tách rõ được hai nhóm.
@@ -371,7 +372,7 @@ nặng như nhau. Trong bốn tiêu chí, chỉ "lý do để mua" tách rõ đ�
 - Trọng số đặt theo lẽ thường, không dò. Ngưỡng 60 và 30 chọn trên train + dev. Tập kiểm tra chỉ có 7 clip không đáng đăng
   nên mới cho thấy cùng chiều, chưa kết luận chắc.
 - Clip đứng đầu trùng clip người chọn: ngang cách xếp cũ (train + dev 64% so với 66%, kiểm tra 68% so với 67%). Đổi để thứ
-  tự giải thích được, không phải để chọn trúng hơn.
+  tự giải thích được, không phải để chọn trúng hơn. Xếp Đạt trước rồi mới tới điểm cũng ngang (64,0% so với 64,1%, train + dev).
 - **Chạy lại có ra giống không:** bản này hỏi Gemini ở nhiệt độ 0. Chấm lại 819 clip train + dev, số clip đổi giữa Đạt và
   không Đạt còn 1,7% (để mặc định là 6,3%), chất lượng ngang (F1 so hội đồng LLM 0,761 cả hai). Clip quanh 60 điểm vẫn có
   thể đổi mức nếu tên món đưa vào câu hỏi khác đi giữa hai lần chạy.

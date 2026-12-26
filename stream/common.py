@@ -217,6 +217,14 @@ SCHEMA_UPDATES = [
 _SCHEMA_DONE: set[str] = set()
 
 
+# Order of a product's clips on the web page and in the report. clip_j5 (score out of 100): Đạt first, then Tạm, by score
+# within a level, because a high score alone is not Đạt (it also needs two reasons to buy). Other versions: by segment.
+CLIP_ORDER = """product,
+    CASE WHEN scores->'points' IS NULL THEN 3 WHEN status = 'dat' THEN 0 WHEN status = 'tam' THEN 1 ELSE 2 END,
+    (scores->'points'->>'tong')::numeric DESC NULLS LAST, seg_no,
+    CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank"""
+
+
 def ensure_schema_updates(conn) -> None:
     """Run SCHEMA_UPDATES once per process and database (an open connection with autocommit)."""
     key = str(getattr(getattr(conn, "info", None), "dsn", "") or id(conn))

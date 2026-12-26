@@ -104,8 +104,7 @@ def load(dsn: str | None, sid: str) -> dict:
                    COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on,
                    scores->'points' AS points
             FROM clips WHERE stream_id = %s
-            ORDER BY product, (scores->'points'->>'tong')::numeric DESC NULLS LAST, seg_no,
-                     CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
+            ORDER BY """ + common.CLIP_ORDER, (sid,))
         clips = _rows(cur)
         cur.execute('SELECT utt_id, "start", "end", product FROM sentences WHERE stream_id = %s ORDER BY "start"',
                     (sid,))

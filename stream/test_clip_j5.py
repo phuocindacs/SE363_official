@@ -51,9 +51,17 @@ def test_order() -> None:
     got = chon_hl.shop_clips([clip(1, 0, 55, "tam"), clip(2, 0, 20, "khong"), clip(3, 1, 90, "dat"), clip(4, 1, 55, "tam"),
                               {"rank": 5, "seg": 0, "lv": {}}])
     assert [c["rank"] for c in got] == [3, 1, 4]  # by score over the whole product, ties by the formula
+    got = chon_hl.shop_clips([clip(1, 0, 68, "tam"), clip(2, 1, 61, "dat"), clip(3, 2, 72, "dat"), clip(4, 3, 66, "tam")])
+    assert [c["rank"] for c in got] == [3, 2, 1, 4]  # CeraVe 26/12: a Đạt clip never ranks below a Tạm one
     assert [c["rank"] for c in chon_hl.shop_clips([clip(1, 0, 10, "khong"), clip(2, 0, 25, "khong")])] == [2]
     old = [{"rank": 1, "seg": 1, "lv": {"intro": "dat"}}, {"rank": 2, "seg": 0, "lv": {"intro": "tam"}}]
     assert [c["rank"] for c in chon_hl.shop_clips(old)] == [2, 1]  # other versions: still by segment
+
+
+def test_note_ids() -> None:
+    utts = [{"utt_id": "s0131", "start": 750.2}, {"utt_id": "s0132", "start": 777.9}]
+    assert cc.plain_ids("cắt dở ở câu s0132, sau s0131-s0132", utts) == "cắt dở ở câu 12:57, sau 12:30-12:57"
+    assert cc.plain_ids("mã s9999 lạ", utts) == "mã s9999 lạ"
 
 
 def test_j3() -> None:
@@ -99,7 +107,7 @@ def test_default() -> None:
 
 
 if __name__ == "__main__":
-    for t in (test_points, test_levels, test_order, test_j3, test_report, test_steady, test_default):
+    for t in (test_points, test_levels, test_order, test_note_ids, test_j3, test_report, test_steady, test_default):
         t()
         print(f"  [PASS] {t.__name__}")
     print("OK")
