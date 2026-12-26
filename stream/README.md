@@ -195,6 +195,9 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
     - Thử trên 28 món của 8 phiên CeraVe cũ, danh mục 30 món, 3 lượt: tên đúng trung bình 21,7 → 25,7. Khi cố tình xoá đúng
       món đang bán khỏi danh mục (2 lượt) thì tên đúng còn 18, tức là tệ hơn không có danh mục. Vì vậy chỉ nạp cho kênh có
       danh mục gần đủ các món hay bán trong live; kênh chưa nạp thì không đổi gì.
+    - Phòng CeraVe live thật 30 phút (26/12, danh mục 52 dòng): chạy không lỗi. Làm lại thẻ của 12 món trong phòng đó, đúng và rõ
+      sản phẩm 54% → 83%; tính cả tên đúng mà chung chung thì 75% → 83%; tỉ lệ sai bằng nhau (17%). Danh mục cũng kéo sai một món:
+      sữa rửa mặt SA bị ghi thành Blemish Control. Mới một phòng của một shop, host không đọc giá nên chưa kiểm được giá.
     - Không có danh mục, tắt, hay đọc danh mục lỗi thì thẻ làm như cũ. Test: `stream/test_shop_catalog.py`.
 11. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
