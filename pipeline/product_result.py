@@ -88,10 +88,14 @@ def build_product(u: dict, k: int, segs: list[tuple[int, int]], probs: list[list
         cands = []
         for rank, (a_, b_) in enumerate(chon_hl.top_clips(utts, probs, cmts, segs, w, 99, 0.3), 1):
             sc = judged.get(f"m{k + 1:02d}__{a_}-{b_}") or {}
-            cands.append({"a": a_, "b": b_, "rank": rank, "lv": cham_clip.levels(sc) if sc else {},
+            seg = next(i for i, (s0, e0) in enumerate(segs) if s0 <= a_ <= e0)
+            was = (a_, b_)
+            if "points" in sc:  # clip_j5
+                a_, b_, sc = cham_clip.trim_silence(sc, u, a_, b_)
+            cands.append({"a": a_, "b": b_, "trimmed": (a_, b_) != was, "rank": rank, "lv": cham_clip.levels(sc) if sc else {},
                           "why": sc.get("why", ""), "scores": sc,
-                          "seg": next(i for i, (s0, e0) in enumerate(segs) if s0 <= a_ <= e0)})
-        shown = chon_hl.shop_clips(cands)
+                          "seg": seg})
+        shown = chon_hl.drop_repeats(chon_hl.shop_clips(cands), utts)
         if shown:
             top = (shown[0] if "points" in shown[0]["lv"] else  # clip_j5: đã xếp theo điểm
                    min(shown, key=lambda c: (-chon_hl.LEVEL_RANK[c["status"]], c["rank"])))

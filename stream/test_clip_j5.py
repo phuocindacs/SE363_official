@@ -64,6 +64,33 @@ def test_note_ids() -> None:
     assert cc.plain_ids("mã s9999 lạ", utts) == "mã s9999 lạ"
 
 
+def test_silence() -> None:
+    """CeraVe 26/12: 13 s of small talk, 19 s of silence, then the product."""
+    at = [(331, 333), (334, 344), (363, 365), (366, 371), (371, 390), (390, 417), (430, 432)]
+    u = {"utts": [{"utt_id": f"s{i:04d}", "start": float(s), "end": float(e)} for i, (s, e) in enumerate(at, 52)]}
+    ans = {"ten": "s0055", "ma": "s0055", "cong_dung": ["s0056", "s0057"], "thu": "", "lac_de": ["s0052", "s0054"],
+           "mo_tron": True, "ket_tron": True, "gia": "", "uu_dai": "", "canh_thu": []}
+
+    def cut(**change) -> tuple:
+        sc = cc.derive_j2({**ans, **change}, u, {"a": 0, "b": 6})
+        a, b, new = cc.trim_silence({**sc, "points": cc.points(sc)}, u, 0, 6)
+        return a, b, sc, new
+    a, b, old, new = cut()
+    assert (a, b) == (3, 5)  # starts at the product, past the thank-you; the lone sentence after 13 s of silence goes too
+    assert old["evidence"]["ten_s"] == 35 and new["evidence"]["ten_s"] == 0 and new["evidence"]["lac_de"] == []
+    assert new["points"]["tong"] == 80 and cc.points(old)["tong"] == 62
+    assert cut(canh_thu=["s0053"])[:2] == (0, 5)  # silent while trying the product on: kept
+    assert cut(ma="s0052", gia="s0058")[:2] == (0, 6)
+    clip = lambda a, b, cut_: {"a": a, "b": b, "trimmed": cut_}  # noqa: E731
+    two = lambda *c: [(x["a"], x["b"]) for x in chon_hl.drop_repeats(list(c), u["utts"])]  # noqa: E731
+    assert two(clip(3, 5, True), clip(4, 5, False)) == [(3, 5)]  # nearly the same clip once the silence is gone
+    assert two(clip(3, 5, False), clip(4, 5, False)) == [(3, 5), (4, 5)]  # nothing was cut: left alone
+    assert two(clip(3, 3, True), clip(3, 6, False)) == [(3, 3)]  # same first second, so the same clip id
+    for x in u["utts"]:  # what is left would be shorter than 15 s
+        x["start"], x["end"] = (x["start"], x["end"]) if x["start"] < 366 else (366.0, 370.0)
+    assert cut()[:2] == (0, 6)
+
+
 def test_j3() -> None:
     (j4, txt4), (j5, txt5) = run_j3("clip_j4"), run_j3("clip_j5")
     assert txt4 == txt5  # same calls, same text
@@ -107,7 +134,7 @@ def test_default() -> None:
 
 
 if __name__ == "__main__":
-    for t in (test_points, test_levels, test_order, test_note_ids, test_j3, test_report, test_steady, test_default):
+    for t in (test_points, test_levels, test_order, test_note_ids, test_silence, test_j3, test_report, test_steady, test_default):
         t()
         print(f"  [PASS] {t.__name__}")
     print("OK")

@@ -600,6 +600,18 @@ def shop_clips(clips: list[dict]) -> list[dict]:
     return sorted(keep, key=lambda c: (c["seg"], -LEVEL_RANK[c["status"]], c["rank"]))
 
 
+def drop_repeats(clips: list[dict], utts: list[dict], overlap: float = 0.3) -> list[dict]:
+    """Cắt im lặng (cham_clip.trim_silence, cờ `trimmed`) có thể làm hai clip của một món gần trùng nhau, hay cùng giây bắt
+    đầu nên cùng mã clip: giữ clip đứng trước trong danh sách đã xếp. Clip không bị cắt thì không động tới."""
+    iv = lambda c: [utts[c["a"]]["start"], utts[c["b"]]["end"]]  # noqa: E731
+    out: list[dict] = []
+    for c in clips:
+        if not any((c.get("trimmed") or x.get("trimmed")) and
+                   (int(iv(c)[0]) == int(iv(x)[0]) or (tiou(iv(c), iv(x)) or 0) >= overlap) for x in out):
+            out.append(c)
+    return out
+
+
 def seq_clips(utts, segs, k: int) -> list[tuple[int, int]]:
     """Mốc: các đoạn ~60 giây nối nhau từ đầu món (đoạn đầu = mốc '60 giây đầu')."""
     out = []

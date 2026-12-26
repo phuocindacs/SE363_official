@@ -359,6 +359,20 @@ hai loại Giới thiệu / Chốt deal.
 - Clip xếp trong cả món: Đạt trước, rồi Tạm, cùng mức thì theo điểm (điểm cao mà chỉ có một lý do để mua vẫn là Tạm, nên
   không được đứng trên clip Đạt). Trang phòng live và báo cáo ghi hạng, điểm từng mục, và clip còn thiếu gì để Đạt.
 
+- **Cắt im lặng ở hai đầu** (`trim_silence`, 26/12): trước một khoảng trống từ 8 giây mà không có câu nào được LLM dẫn làm bằng
+  chứng thì bỏ phần đó, clip bắt đầu ở câu sau; cuối clip cũng vậy. Có cảnh thử món thì giữ, vì host im lúc đó là đang thử. Clip
+  còn lại phải từ 15 giây. Dựa vào giờ câu nên không tốn lượt gọi nào; điểm tính lại, hai clip gần trùng nhau thì giữ một.
+
+  | | Trước | Sau |
+  |---|---|---|
+  | Train + dev: clip bị cắt có chạm clip người chọn, độ trùng trung bình (49 clip) | 0,395 | **0,483** |
+  | Train + dev: clip đứng đầu trùng clip người ≥ 0,5 | 63,5% | 63,2% |
+  | Train + dev: clip không đáng đăng vẫn được Đạt | 26% | 27% |
+  | Kiểm tra: độ trùng trung bình của clip bị cắt (11 clip) | 0,480 | **0,657** |
+  | Kiểm tra: clip đứng đầu trùng clip người ≥ 0,5 | 63,3% | 63,3% |
+
+  Khoảng 11% số clip bị cắt, trung bình bỏ 32 giây. Im lặng ở giữa clip thì chưa động tới.
+
 Vì sao đổi: so với nhãn người về clip không đáng đăng, thang cũ cho đạt cả nhiều clip chỉ đọc tên và giá, vì bốn tiêu chí
 nặng như nhau. Trong bốn tiêu chí, chỉ "lý do để mua" tách rõ được hai nhóm.
 
