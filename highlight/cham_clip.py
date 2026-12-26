@@ -264,6 +264,33 @@ def derive_j2(ans: dict, u: dict, c: dict) -> dict:
                          **({"canh_thu": many(ans.get("canh_thu"))} if "canh_thu" in ans else {})}}
 
 
+SILENCE_S, MIN_LEFT_S = 8, 15  # im lặng từ bao nhiêu giây thì xét cắt; clip còn lại phải dài ít nhất bao nhiêu giây
+
+
+def trim_silence(sc: dict, u: dict, a: int, b: int) -> tuple[int, int, dict]:
+    """clip_j5: bỏ phần đầu clip nằm trước một khoảng im lặng dài, và phần cuối nằm sau, khi phần bỏ đi không có câu nào
+    LLM dẫn làm bằng chứng. Có bằng chứng (nhất là cảnh thử món) thì giữ: host im lúc đó là đang thử. Im lặng = khoảng trống
+    giữa hai câu. Trả về (a, b, điểm tính lại từ bằng chứng còn trong clip); không gọi thêm LLM."""
+    utts, e = u["utts"], sc.get("evidence") or {}
+    cited = {e.get(k) for k in ("ten", "ma", "thu", "gia", "uu_dai_chot")} | {*e.get("cong_dung", []), *e.get("canh_thu", [])}
+    used = [utts[i]["utt_id"] in cited for i in range(a, b + 1)]
+    off = set(e.get("lac_de", []))
+    quiet = [i for i in range(a, b) if utts[i + 1]["start"] - utts[i]["end"] >= SILENCE_S]
+    a2, b2 = a, b
+    head = [i for i in quiet if not any(used[:i + 1 - a])]
+    if head:
+        a2 = head[-1] + 1
+        while a2 < b and utts[a2]["utt_id"] in off and not used[a2 - a]:
+            a2 += 1  # câu lạc đề ngay sau chỗ im (cảm ơn khách...) cũng bỏ
+    tail = [i for i in quiet if i >= a2 and not any(used[i + 1 - a:])]
+    if tail:
+        b2 = tail[0]
+    if (a2, b2) == (a, b) or utts[b2]["end"] - utts[a2]["start"] < MIN_LEFT_S:
+        return a, b, sc
+    new = derive_j2({**e, "uu_dai": e.get("uu_dai_chot"), "why": sc.get("why")}, u, {"a": a2, "b": b2})
+    return a2, b2, {**new, "points": points(new)}
+
+
 def clip_lines2(u: dict, c: dict, around: int = 3, cap: int = 80) -> str:
     """Như clip_lines nhưng câu trong clip ghi thêm "+giây" tính từ đầu clip."""
     lo, hi = max(0, c["a"] - around), min(len(u["utts"]) - 1, c["b"] + around)
