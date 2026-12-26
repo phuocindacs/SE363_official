@@ -139,8 +139,7 @@ def products(sid: str) -> list[dict]:
                exported_at, COALESCE(jsonb_array_length(scores->'evidence'->'canh_thu'), 0) > 0 AS try_on,
                scores->'points' AS points
         FROM clips WHERE stream_id = %s
-        ORDER BY product, (scores->'points'->>'tong')::numeric DESC NULLS LAST, seg_no,
-                 CASE status WHEN 'dat' THEN 0 WHEN 'tam' THEN 1 ELSE 2 END, rank""", (sid,))
+        ORDER BY """ + common.CLIP_ORDER, (sid,))
     by: dict[tuple, list] = {}
     for c in clips:
         f = (c.get("file") or "").replace("\\", "/")
