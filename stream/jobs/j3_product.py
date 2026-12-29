@@ -228,10 +228,11 @@ def refine_phase_lgb(lgb_model, utts: list[dict], texts: dict[str, str],
 def card_still_fits(old: dict[str, Any], uids: list[str], texts: dict[str, str], lines: list[str]) -> bool:
     """29/12: when a room ends, J2 merges runs shorter than min_run into the product next to them, so a product that
     already has a card gets a segment a few sentences longer or shorter, and the card was asked again for that (8 of 30
-    card calls in one 30-minute room). Keep the card when at least 2/3 of the sentences are the same, no added sentence
-    talks about money, and the sentence its price was quoted from is still there."""
+    card calls in one 30-minute room). Keep the card when at least 2/3 of the sentences are the same, no sentence added
+    or taken out talks about money (the card also lists every price the host said, so one that left with its sentence
+    must not stay), and the sentence its price was quoted from is still there."""
     a, b = set(old["uids"]), set(uids)
-    if 3 * len(a & b) < 2 * len(a | b) or any(MONEY.search(texts.get(x, "")) for x in b - a):
+    if 3 * len(a & b) < 2 * len(a | b) or any(MONEY.search(texts.get(x, "")) for x in a ^ b):
         return False
     raw = old["raw"]
     return raw.get("sale_price") is None or card.quote_line(lines, raw.get("sale_quote") or "") is not None

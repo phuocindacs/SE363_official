@@ -211,8 +211,8 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
   J3 xử lý 4 món cùng lúc (`J3_WORKERS`, đặt 1 là như cũ), và bỏ qua phiên bản món đã bị thay ngay trong cùng một lô.
   Trước đó J3 làm từng món một nên món sau phải chờ món trước, dù mỗi thẻ chỉ mất khoảng 7 giây gọi LLM.
 - **Giữ thẻ lúc hết phòng (29/12):** hết phòng, J2 gộp các đoạn dưới `min_run` giây vào món bên cạnh nên đoạn của vài món xê dịch mấy câu, và J3
-  hỏi LLM lại thẻ của các món đó (8/30 lượt trong một phòng 30 phút). Nay J3 giữ thẻ đã làm trong live khi ít nhất 2/3 số câu còn trùng, câu mới
-  thêm không nói tới tiền, và câu trích giá của thẻ vẫn còn trong đoạn; thiếu một điều thì hỏi lại như cũ. Các bước kiểm bằng code chạy lại trên
+  hỏi LLM lại thẻ của các món đó (8/30 lượt trong một phòng 30 phút). Nay J3 giữ thẻ đã làm trong live khi ít nhất 2/3 số câu còn trùng, câu thêm
+  vào hay bớt đi không nói tới tiền, và câu trích giá của thẻ vẫn còn trong đoạn; thiếu một điều thì hỏi lại như cũ. Các bước kiểm bằng code chạy lại trên
   đoạn mới. J3 khởi động lại giữa phòng thì hỏi lại. Test: `stream/test_keep_card.py`.
 - **Tốc độ phát lại khi demo: ×5.** Đo trên 20 phút đầu prettyskin: trễ pha trung vị 22 giây, p90 27 giây, xong cùng lúc phát lại. ×10 không theo kịp (cần 1,3 câu/giây; trễ trung vị ~100 giây, tối đa 213 giây). Đo lại: `bash stream/reset.sh` rồi `replay.py --speed 5 --end 1200`, đọc `sentences.lag_s`.
 - Đo tốc độ PhoBERT không cần Kafka: `load_test.py --offline-bench --copies 1 --sample 96 --threads 4 8 12 16`.

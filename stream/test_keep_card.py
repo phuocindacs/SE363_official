@@ -41,6 +41,7 @@ def cards(gate: Gate) -> int:
 
 CARD = {"name": "kem dưỡng ẩm", "brand": "", "category": "my_pham", "sale_price": None, "claims": ["cấp ẩm cho da khô"]}
 PRICED = {**CARD, "sale_price": 199000, "sale_quote": "chốt một chín chín cho em nha"}
+LISTED = {**CARD, "prices": [{"gia": 350000, "loai": "goc", "cau": "giá ngoài là ba trăm rưỡi"}]}
 
 
 def test_small_change_keeps_card() -> None:
@@ -57,7 +58,8 @@ def test_asks_again() -> None:
     for why, card, close, final, text in (
             ("less than 2/3 in common", CARD, (0, 5), (0, 9), {}),
             ("an added sentence says a price", CARD, (0, 9), (0, 10), {10: "còn một tám tám thôi nha"}),
-            ("the quoted price is gone", PRICED, (0, 8), (0, 7), price)):
+            ("the quoted price is gone", PRICED, (0, 8), (0, 7), price),
+            ("a listed price left with its sentence", LISTED, (0, 9), (0, 8), {9: "giá ngoài là ba trăm rưỡi"})):
         j3._LAST_CARDS.clear()
         g = Gate(card)
         run(g, "close", *close, text=text)
