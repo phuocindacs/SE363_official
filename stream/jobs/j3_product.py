@@ -4,7 +4,8 @@ Reads `live.products` (`close`, `final`) from Kafka. For each `(stream_id, produ
   1. Loads sentences, PhoBERT probs, comments, shop_events, viewers from Postgres.
   2. Refines 3-group phase probabilities via LightGBM (`model/stack.py`, `model/stack_g3.*`)
      and updates `sentences.phase_final`.
-  3. Extracts product card via `llm/card.py` through `llm_gate` (model/prompt from `model_registry`).
+  3. Extracts product card via `llm/card.py` through `llm_gate` (model/prompt from `model_registry`). At the end of the
+     room the card made during the live is kept when the segment barely changed (`card_still_fits`).
   4. Generates candidate 30-90s clips via `highlight/chon_hl.py` (`top_clips(..., 99, 0.3)`).
   5. Judges candidate clips via `highlight/cham_clip.py` (`clip_j2`, `thinking=minimal`) through `llm_gate`.
      With LIVECLIP_ITEMIZE=1 (18/12, default off), lists every item the host sold in the product's segment
@@ -19,8 +20,10 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import copy
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -49,6 +52,12 @@ _LGB_MODEL = None
 _GEM_MODEL = None
 _WEIGHTS = None
 _GATE: llm_gate.LLMGate | None = None
+_LAST_CARDS: dict[tuple[str, str], dict[str, Any]] = {}  # (stream_id, product) -> last LLM card made during the live
+
+# Words of money, or numbers read one after another ("một tám tám" = 188k, "hai củ rưỡi"), as hosts say prices.
+_NUM = "không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|bẩy|tám|chín|mười|mươi|chục|linh|lẻ|rưỡi"
+MONEY = re.compile(rf"\b(?:giá|giảm|sale|voucher|đồng|nghìn|ngàn|trăm|triệu)\b|\d{{2,}}|\d\s*k\b"
+                   rf"|\b(?:{_NUM})[\s,.]+(?:{_NUM})\b|\b(?:{_NUM})\s+(?:củ|xị|ca|k|cành)\b", re.I)
 
 
 def _ensure_g3() -> dict:
@@ -216,6 +225,18 @@ def refine_phase_lgb(lgb_model, utts: list[dict], texts: dict[str, str],
     return probs_out, updated
 
 
+def card_still_fits(old: dict[str, Any], uids: list[str], texts: dict[str, str], lines: list[str]) -> bool:
+    """29/12: when a room ends, J2 merges runs shorter than min_run into the product next to them, so a product that
+    already has a card gets a segment a few sentences longer or shorter, and the card was asked again for that (8 of 30
+    card calls in one 30-minute room). Keep the card when at least 2/3 of the sentences are the same, no added sentence
+    talks about money, and the sentence its price was quoted from is still there."""
+    a, b = set(old["uids"]), set(uids)
+    if 3 * len(a & b) < 2 * len(a | b) or any(MONEY.search(texts.get(x, "")) for x in b - a):
+        return False
+    raw = old["raw"]
+    return raw.get("sale_price") is None or card.quote_line(lines, raw.get("sale_quote") or "") is not None
+
+
 def process_product_event(
     ev: dict[str, Any],
     ctx: dict[str, Any],
@@ -327,12 +348,20 @@ def process_product_event(
         ph_fut = ph_pool.submit(read_phase_llm, gate, c_cfg, sid, u["shop"], utts, texts, max(b for _, b in segs))
 
     card_info: dict[str, Any] = {}
-    if gate is not None:
+    line_ids = [utts[i]["utt_id"] for i in line_utts]
+    old = _LAST_CARDS.pop((sid, pcode), None) if ev.get("event") == "final" else None
+    if old and old["version"] == version and card_still_fits(old, line_ids, texts, prod_lines):
+        card_info, cat_rows = copy.deepcopy(old["raw"]), old["cat_rows"]
+        print(f"[J3] kept the card of {sid} {pcode} v{version} at the end of the room", flush=True)
+    elif gate is not None:
         try:
             resp = gate.call(ca, None, card_body, job="card", stream_id=sid)
             content = resp["choices"][0]["message"].get("content", "")
             parsed = card.parse_card(content)
             card_info = {} if "raw" in parsed else parsed
+            if card_info and ev.get("event") != "final":
+                _LAST_CARDS[sid, pcode] = {"version": version, "uids": line_ids, "raw": copy.deepcopy(card_info),
+                                           "cat_rows": cat_rows}
         except Exception as ex:  # noqa: BLE001
             print(f"[J3] card error {sid} {pcode}: {ex}", flush=True)
     catalog = danh_muc.apply(card_info, cat_rows, ctx.get("pinned_ids"))
