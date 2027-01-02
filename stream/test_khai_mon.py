@@ -254,7 +254,7 @@ def test_persist_and_load(res):
     sql, params = ins[0]
     check("items" in sql and "items=EXCLUDED.items" in sql and sql.count("%s") == len(params), sql)
     check(json.loads(params[-3]) == res["items"], params[-3])
-    rows = {"FROM sessions": [("shopthu",)], "FROM sentences": [],
+    rows = {"FROM sessions": [("shopthu", None)], "FROM sentences": [],
             "FROM products": [("m01", "Áo gió mã 1", "closed"), ("m02", "", "open"), ("m03", "bỏ", "dropped")],
             "FROM raw_events": []}
     ctx = j3_product.load_session_ctx_pg(FakeConn(rows), SID)

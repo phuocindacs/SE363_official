@@ -203,7 +203,7 @@ def get_pg_conn_retry(dsn: str | None = None, autocommit: bool = True, total_s: 
 
 
 # Columns added after a team member's Postgres volume was created: schema.sql only runs on an empty volume, so the
-# writer (J3) and the reader (API) add them on first use. Idempotent.
+# writers (J1, J3) and the reader (API) add them on first use. Idempotent.
 SCHEMA_UPDATES = [
     "ALTER TABLE cards ADD COLUMN IF NOT EXISTS claim_sources JSONB NOT NULL DEFAULT '[]'::jsonb",  # 2/12
     # 8/12: price quote check (harness layer 2) and the v7 price fields the page shows
@@ -224,6 +224,8 @@ SCHEMA_UPDATES = [
     "CREATE TABLE IF NOT EXISTS name_choices (stream_id TEXT NOT NULL, product TEXT NOT NULL, "
     "choice TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', "
     "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (stream_id, product))",
+    # 2/1: optional steps chosen when the room was opened (stream/features.py); NULL = follow docker/.env
+    "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS features JSONB",
 ]
 # The name to show for a card: `c` = cards, `h` = name_choices. 'pick' = a product of the shop's list, 'host' = the name
 # from the host's words instead of the matched product.

@@ -1,7 +1,8 @@
 """Product list of a TikTok channel, kept in Postgres (`shop_products`) and reused by every later live of that channel.
 
-With LIVECLIP_CATALOG=1, J3 looks for each product card in this list after the card is made, so the card shows a real product
-name instead of one guessed from distorted speech-to-text (llm/danh_muc.py). Off by default.
+When the room was opened with it (stream/features.py), or with LIVECLIP_CATALOG=1 for rooms that say nothing, J3 looks for each
+product card in this list after the card is made, so the card shows a real product name instead of one guessed from distorted
+speech-to-text (llm/danh_muc.py). Off by default.
 
     # a file from the shop: .json (list of products) or .csv with a header
     python stream/shop_catalog.py load products.csv --channel cerave.vietnam_official
@@ -18,16 +19,17 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
+import features  # noqa: E402
 
-def enabled() -> bool:
-    return os.environ.get("LIVECLIP_CATALOG", "0").strip().lower() in ("1", "true", "yes", "on")
+
+def enabled(room: dict | None = None) -> bool:
+    return features.on("catalog", room)
 
 
 def channel_of(stream_id: str) -> str:
@@ -140,12 +142,21 @@ def load(conn, channel: str) -> list[dict]:
         return [dict(zip(("product_id", "title", "brand", "price", "list_price"), r)) for r in cur.fetchall()]
 
 
-def for_room(conn, stream_id: str) -> list[dict]:
-    """What J3 uses: [] when the switch is off, the channel has no list, or reading it fails (the card is made as usual)."""
-    if not enabled():
+def channels(conn) -> dict[str, int]:
+    """{channel: number of active products} of every list in the database."""
+    common.ensure_schema_updates(conn)
+    with conn.cursor() as cur:
+        cur.execute("SELECT channel, COUNT(*) FROM shop_products WHERE active GROUP BY channel ORDER BY channel")
+        return {c: int(n) for c, n in cur.fetchall()}
+
+
+def for_room(conn, stream_id: str, room: dict | None = None) -> list[dict]:
+    """What J3 uses: the list chosen when the room was opened (`room` = sessions.features), else the list of the room's own
+    channel. [] when the switch is off, there is no list, or reading it fails (the card is made as usual)."""
+    if not enabled(room):
         return []
     try:
-        return load(conn, channel_of(stream_id))
+        return load(conn, (room or {}).get("shop_list") or channel_of(stream_id))
     except Exception as ex:
         print(f"[J3] shop product list not read for {stream_id}: {type(ex).__name__}: {str(ex)[:150]}", flush=True)
         return []

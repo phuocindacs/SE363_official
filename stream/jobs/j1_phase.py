@@ -186,6 +186,8 @@ def upsert_postgres(rows: list[dict[str, Any]], session_events: list[dict[str, A
     if not rows and not session_events and not comment_events:
         return
     with common.get_pg_conn_retry(dsn, label="J1") as conn:
+        if session_events:
+            common.ensure_schema_updates(conn)  # sessions.features on a database made before 2/1
         with conn.cursor() as cur:
             for ev in session_events:
                 # 9/12: started_at/ended_at were NOW() when this batch ran (~15 s after the recording started), so the
@@ -194,13 +196,15 @@ def upsert_postgres(rows: list[dict[str, Any]], session_events: list[dict[str, A
                 t0_wall = float(ev.get("video_t0_wall") or 0)
                 if ev.get("event") == "start":
                     cur.execute(
-                        "INSERT INTO sessions (stream_id, shop, channel, source, speed, status, started_at) "
-                        "VALUES (%s, %s, %s, %s, %s, 'running', "
+                        "INSERT INTO sessions (stream_id, shop, channel, source, speed, features, status, started_at) "
+                        "VALUES (%s, %s, %s, %s, %s, %s::jsonb, 'running', "
                         "CASE WHEN %s > 0 THEN to_timestamp(%s) ELSE NOW() END) "
                         "ON CONFLICT (stream_id) DO UPDATE SET status='running', shop=EXCLUDED.shop, "
-                        "channel=EXCLUDED.channel, source=EXCLUDED.source, speed=EXCLUDED.speed",
+                        "channel=EXCLUDED.channel, source=EXCLUDED.source, speed=EXCLUDED.speed, "
+                        "features=EXCLUDED.features",
                         (ev["stream_id"], ev.get("shop") or "", ev.get("channel") or "",
-                         ev.get("source") or "replay", float(ev.get("speed") or 1.0), t0_wall, t0_wall),
+                         ev.get("source") or "replay", float(ev.get("speed") or 1.0),
+                         json.dumps(ev["features"], ensure_ascii=False) if ev.get("features") else None, t0_wall, t0_wall),
                     )
                 elif ev.get("event") == "end":
                     length = float(ev.get("t") or 0) / max(float(ev.get("speed") or 1.0), 1e-6)

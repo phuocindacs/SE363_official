@@ -385,6 +385,9 @@ function setHealth(h) {
     ["Lỗi gọi LLM", `${errs}`],
     ["Clip đã cắt", `${h.export?.done || 0}/${h.export?.total || 0}${h.export?.failed ? `, ${h.export.failed} lỗi` : ""}`],
   ];
+  const ft = S.session?.features; // chỉ phòng mở từ form có công tắc mới có
+  if (ft) items.push(["Tính năng thêm", [ft.catalog && `tên theo danh mục @${ft.shop_list}`, ft.itemize && "món phụ, combo, quà tặng"]
+    .filter(Boolean).join("; ") || "không bật"]);
   $("#health").innerHTML = items.map(([k, v]) => `<li><span>${k}</span><b>${esc(v)}</b></li>`).join("");
   if (S.session && h.last_t && S.session.status !== "running") $("#clock").textContent = tc(nowT());
 }
@@ -638,7 +641,7 @@ function pricesHtml(p) {
   return `<details class="prices"><summary>Các mức giá host đã nói (${rows.length})</summary><ul>${rows.map((x) =>
     `<li><b>${vnd(x.gia)}</b><span>${esc(x.loai || "")}${x.cau ? `: “${esc(x.cau)}”` : ""}</span></li>`).join("")}</ul></details>`;
 }
-// Những thứ khác host bán trong đoạn của món (llm/khai_mon.py, bật bằng LIVECLIP_ITEMIZE=1). Món riêng hiện thẳng vì có
+// Những thứ khác host bán trong đoạn của món (llm/khai_mon.py, công tắc itemize). Món riêng hiện thẳng vì có
 // thể đã bị gộp vào món này; biến thể, combo, quà tặng thì xếp gọn.
 const ITEM_KIND = { bien_the: "biến thể", combo: "combo", qua_tang: "quà tặng" };
 function alsoHtml(p) {
@@ -650,7 +653,7 @@ function alsoHtml(p) {
   return (own.length ? `<div class="also"><p title="Máy có thể đã gộp món này vào món ở trên, nên nó có thể chưa có thẻ và clip riêng.">Đoạn này host còn bán:</p><ul>${own.map(row).join("")}</ul></div>` : "")
     + (rest.length ? `<details class="also-more"><summary>Biến thể, combo, quà tặng (${rest.length})</summary><ul>${rest.map(row).join("")}</ul></details>` : "");
 }
-// Tên món theo danh mục của shop (llm/danh_muc.py, bật bằng LIVECLIP_CATALOG=1): tên nào là của danh mục, tên nào theo
+// Tên món theo danh mục của shop (llm/danh_muc.py, công tắc catalog): tên nào là của danh mục, tên nào theo
 // lời host, và nút để shop sửa. Máy không chắc thì chỉ gợi ý, không tự đổi tên.
 function catalogHtml(p) {
   const c = p.catalog || {}, pin = c.pinned || {}, choice = p.name_choice || "";
@@ -777,7 +780,7 @@ function pickTab(name) {
   showErr("");
 }
 function openDialog(tab) {
-  pickTab(tab || "local"); dlg.showModal(); loadVideos(); refreshJobs();
+  pickTab(tab || "local"); dlg.showModal(); loadVideos(); loadExtras(); refreshJobs();
   clearInterval(jobTimer); jobTimer = setInterval(refreshJobs, 2000);
 }
 $("#open-btn").addEventListener("click", () => openDialog("local"));
@@ -792,10 +795,76 @@ async function loadVideos() {
   try {
     const list = await api("/api/manager/videos");
     const where = { raw: "phiên đã quay", raw_chain: "phiên quay liên tục", uploads: "video tải lên", live: "live đã theo dõi" };
-    $("#local-list").innerHTML = list.map((v) => `<option value="${esc(v.key)}">${esc(v.name)} (${where[v.where] || v.where}, ${String(v.size_gb).replace(".", ",")} GB${v.has_comments ? ", có comment" : ""})</option>`).join("")
+    $("#local-list").innerHTML = list.map((v) => `<option value="${esc(v.key)}" data-channel="${esc(v.channel)}">${esc(v.name)} (${where[v.where] || v.where}, ${String(v.size_gb).replace(".", ",")} GB${v.has_comments ? ", có comment" : ""})</option>`).join("")
       || `<option value="">Chưa có video nào trên máy chủ. Dùng "Tải video lên".</option>`;
+    syncExtras($("#f-local"));
   } catch (ex) { showErr(ex.message); }
 }
+// Tính năng thêm, chọn cho từng phòng lúc mở (stream/features.py). Máy chủ chỉ gửi những công tắc được khai trong
+// LIVECLIP_WEB_FEATURES; không có cái nào thì khung này ẩn và phòng chạy theo docker/.env như trước.
+const EXTRA = { list: [], shops: [] };
+async function loadExtras() {
+  try { const d = await api("/api/features"); EXTRA.list = d.features; EXTRA.shops = d.lists; } catch { EXTRA.list = []; }
+  document.querySelectorAll(".op-pane").forEach((form) => { drawExtras(form); syncExtras(form); });
+}
+function drawExtras(form) {
+  const box = form.querySelector(".extras"), on = new Map([...box.querySelectorAll(".extra")].map((el) => [el.dataset.id, el.dataset.want]));
+  const from = box.querySelector(".from select")?.value || "";
+  box.hidden = !EXTRA.list.length;
+  box.innerHTML = `<legend>Tính năng thêm</legend>` + EXTRA.list.map((x) => {
+    const id = `${form.id}-${x.id}`;
+    return `<div class="extra" data-id="${esc(x.id)}" data-want="${on.get(x.id) ?? (x.on ? 1 : 0)}">
+      <label class="check"><input type="checkbox" aria-describedby="${id}-about ${id}-why"> ${esc(x.name)} <span class="cost">${esc(x.cost)}</span></label>
+      <p class="note" id="${id}-about">${esc(x.about)}</p>
+      <p class="note why" id="${id}-why" hidden></p>
+      ${x.id === "catalog" ? `<label class="from" hidden>Lấy danh mục của shop
+        <select>${EXTRA.shops.map((s) => `<option value="${esc(s.channel)}"${s.channel === from ? " selected" : ""}>@${esc(s.channel)} (${s.n} món)</option>`).join("")}</select></label>` : ""}
+    </div>`;
+  }).join("") + `<p class="note">Chọn lúc mở phòng, phòng đang chạy thì không đổi được.</p>`;
+}
+// kênh của phòng sắp mở: null = chưa biết (link chưa nhập xong), "" = video không thuộc kênh nào
+function roomChannel(form) {
+  if (form.id === "f-live") {
+    const v = form.link.value.trim(), m = v.match(/@([A-Za-z0-9._]+)/);
+    return m ? m[1] : /^[A-Za-z0-9._]+$/.test(v) ? v : null;
+  }
+  return form.id === "f-local" ? form.key.selectedOptions[0]?.dataset.channel || "" : "";
+}
+// Danh mục chỉ bật được khi có danh mục để dùng: kênh đã biết thì lấy của kênh đó, video lạ thì người mở chọn shop.
+function syncExtras(form) {
+  for (const el of form.querySelectorAll(".extra")) {
+    let why = "", off = false, ask = false;
+    if (el.dataset.id === "catalog") {
+      const ch = roomChannel(form), own = ch && EXTRA.shops.find((s) => s.channel.toLowerCase() === ch.toLowerCase());
+      if (!EXTRA.shops.length) { off = true; why = "Chưa nạp danh mục của shop nào."; }
+      else if (ch === null) { off = true; why = "Nhập kênh để biết kênh đó có danh mục chưa."; }
+      else if (own) why = `Dùng danh mục của @${own.channel}, ${own.n} món.`;
+      else if (ch) { off = true; why = `Kênh @${ch} chưa có danh mục.`; }
+      else ask = true;
+    }
+    const tick = el.querySelector("input"), line = el.querySelector(".why"), from = el.querySelector(".from");
+    tick.disabled = off; tick.checked = !off && el.dataset.want === "1";
+    el.classList.toggle("off", off);
+    line.textContent = why; line.hidden = !why;
+    if (from) from.hidden = !(ask && tick.checked);
+  }
+}
+document.querySelectorAll(".op-pane").forEach((form) => {
+  form.addEventListener("change", (e) => {
+    const el = e.target.closest(".extra");
+    if (el && e.target.type === "checkbox") el.dataset.want = e.target.checked ? "1" : "0";
+    syncExtras(form);
+  });
+});
+$("#f-live").link.addEventListener("input", () => syncExtras($("#f-live")));
+// phần gửi kèm khi mở phòng; không có công tắc nào thì không gửi gì
+function extrasOf(form) {
+  const els = [...form.querySelectorAll(".extra")];
+  if (!els.length) return {};
+  const from = form.querySelector(".extra .from:not([hidden]) select");
+  return { features: Object.fromEntries(els.map((el) => [el.dataset.id, el.querySelector("input").checked])), shop_list: from ? from.value : "" };
+}
+
 async function runDemo() {
   try {
     const list = await api("/api/manager/videos");
@@ -813,14 +882,14 @@ async function started(job) { waitJob = job.id; lockOpen(true); await refreshJob
 
 $("#f-live").addEventListener("submit", async (e) => {
   e.preventDefault(); const f = e.target; showErr(""); busy(f, true);
-  try { await started(await api("/api/manager/live", { method: "POST", body: { link: f.link.value, minutes: Number(f.minutes.value) } })); }
+  try { await started(await api("/api/manager/live", { method: "POST", body: { link: f.link.value, minutes: Number(f.minutes.value), ...extrasOf(f) } })); }
   catch (ex) { showErr(ex.message); busy(f, false); }
 });
 $("#f-local").addEventListener("submit", async (e) => {
   e.preventDefault(); const f = e.target; showErr(""); busy(f, true);
   try {
     await started(await api("/api/manager/local", { method: "POST", body: { key: f.key.value, speed: Number(f.speed.value), with_events: f.events.checked,
-      start: Number(f.from.value || 0) * 60, end: f.to.value ? Number(f.to.value) * 60 : null } }));
+      start: Number(f.from.value || 0) * 60, end: f.to.value ? Number(f.to.value) * 60 : null, ...extrasOf(f) } }));
   } catch (ex) { showErr(ex.message); busy(f, false); }
 });
 $("#f-upload").addEventListener("submit", async (e) => {
@@ -829,11 +898,13 @@ $("#f-upload").addEventListener("submit", async (e) => {
   if (!file && !url) { showErr("Chọn một file video hoặc dán link video."); return; }
   busy(f, true);
   try {
-    if (url && !file) { await started(await api("/api/manager/url", { method: "POST", body: { url, speed } })); return; }
+    if (url && !file) { await started(await api("/api/manager/url", { method: "POST", body: { url, speed, ...extrasOf(f) } })); return; }
     const prog = $("#up-prog"); prog.hidden = false; prog.value = 0;
+    const ex = extrasOf(f), ids = Object.keys(ex.features || {}).filter((k) => ex.features[k]).join(",");
+    const extra = ex.features ? `&feats=${ids || "-"}&shop_list=${encodeURIComponent(ex.shop_list)}` : "";
     const job = await new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
-      x.open("PUT", `/api/manager/upload?name=${encodeURIComponent(file.name)}&speed=${speed}`);
+      x.open("PUT", `/api/manager/upload?name=${encodeURIComponent(file.name)}&speed=${speed}${extra}`);
       x.upload.onprogress = (ev) => { if (ev.lengthComputable) prog.value = ev.loaded / ev.total; };
       x.onload = () => (x.status < 300 ? resolve(JSON.parse(x.responseText)) : reject(new Error(JSON.parse(x.responseText || "{}").detail || `Lỗi ${x.status}`)));
       x.onerror = () => reject(new Error("Tải lên bị ngắt, thử lại."));

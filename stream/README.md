@@ -19,6 +19,7 @@ Triển khai theo **[ke_hoach_khung_v2.md](ke_hoach_khung_v2.md)** (Kafka KRaft 
 | `stream/jobs/j4_stats.py`, `stream/session_report.py`, `airflow/dags/*.py` | M5 | Spark J4 (`room_stats` 1 phút / trượt 5 phút), xuất báo cáo cuối phiên, DAG Airflow `online_session` (8/12, image `docker/airflow.Dockerfile`; `stream/airflow_trigger.py` tự gọi khi phòng kết thúc) |
 | `stream/registry.py` | 8/12 | Xem / thêm / bật dòng `model_registry` (DAG train ghi model ứng viên ở trạng thái tắt, người bật) |
 | `stream/load_test.py` | M6 | Đo tải 1 / 3 / 5 / 10 phòng song song + ước lượng số máy cho 100 phòng |
+| `stream/features.py` | 2/1 | Khai báo các tính năng bật tắt theo từng phòng trên form "Mở phòng" |
 | `collect/collect_live.py --kafka`, `stream/asr_worker.py` | M7 | Đẩy sự kiện TikTok Live vào Kafka + ASR trực tiếp bằng Gipformer (CPU) |
 
 ## 2. Chạy kiểm thử không cần mạng / Kafka / Spark
@@ -37,6 +38,7 @@ Triển khai theo **[ke_hoach_khung_v2.md](ke_hoach_khung_v2.md)** (Kafka KRaft 
 .venv/Scripts/python.exe stream/test_llm_cost.py
 .venv/Scripts/python.exe stream/test_registry.py
 .venv/Scripts/python.exe stream/test_khai_mon.py   # khai món trong đoạn (18/12): câu trả lời LLM viết sẵn, 0 lượt gọi
+.venv/Scripts/python.exe stream/test_cong_tac.py   # công tắc theo từng phòng (2/1): hai phòng cùng lúc, một bật một tắt
 .venv/Scripts/python.exe airflow/test_dags.py   # 2 DAG: render lệnh như Airflow, bash -n, argparse của từng script
 .venv/Scripts/python.exe llm/test_providers.py
 docker exec liveclip-spark python3 /app/src/stream/test_j4_rooms.py   # cần pyspark: chạy trong container Spark
@@ -143,7 +145,7 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
 5. Trong Git Bash, `docker exec ... /app/src/...` phải đặt `MSYS_NO_PATHCONV=1`, không thì đường dẫn bị đổi thành `C:/Program Files/Git/app/...`.
 6. So với bản offline: `docker exec -e POSTGRES_DSN=postgresql://liveclip:liveclip@postgres:5432/liveclip liveclip-ingest python3 /app/src/stream/so_offline.py --session <phiên> --offline data/pipeline/<thư mục run_session.py>` → `data/stream/so_offline_<phiên>.md`.
 7. Khai món trong đoạn (18/12, mặc định tắt): đặt `LIVECLIP_ITEMIZE=1` trong `docker/.env` rồi tạo lại container
-   `spark`. Khi đó J3 gọi thêm một lượt Gemini cho mỗi món (`llm/khai_mon.py`, prompt `khai_v6`, job `itemize` trong
+   `spark`, hoặc bật cho từng phòng trên trang web (mục "Bật tắt tính năng theo từng phòng"). Khi đó J3 gọi thêm một lượt Gemini cho mỗi món (`llm/khai_mon.py`, prompt `khai_v6`, job `itemize` trong
    `llm_calls`). Lượt này liệt kê những thứ host bán trong đoạn của món (món chính, món riêng, biến thể, combo, quà
    tặng), kèm câu bắt đầu và lời host, rồi lưu vào `cards.items`. Báo cáo HTML hiện danh sách này dưới thẻ món
    ("Đoạn này host còn bán / nhắc") khi có từ 2 mục trở lên hoặc có một món riêng.
@@ -179,8 +181,9 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
      22 giây; hết phòng đến video cuối: 110 giây. Phòng này không có nhãn người nên chỉ cho biết hệ thống chạy ổn, không
      cho biết độ chính xác.
 10. Danh mục sản phẩm của shop (26/12, hai bước từ 2/1, mặc định tắt): nạp một lần cho mỗi kênh, các phiên sau của kênh
-    dùng lại. Đặt `LIVECLIP_CATALOG=1` trong `docker/.env` rồi tạo lại container `spark`. Khi đó J3 làm thẻ như thường, rồi
-    hỏi riêng xem món đó có trong danh mục của shop không (`llm/danh_muc.py`). Kết quả lưu ở `cards.catalog`.
+    dùng lại. Đặt `LIVECLIP_CATALOG=1` trong `docker/.env` rồi tạo lại container `spark`, hoặc bật cho từng phòng trên trang
+    web (mục "Bật tắt tính năng theo từng phòng"). Khi đó J3 làm thẻ như thường, rồi hỏi riêng xem món đó có trong danh mục
+    của shop không (`llm/danh_muc.py`). Kết quả lưu ở `cards.catalog`.
     - Nạp: `python stream/shop_catalog.py load products.csv --channel <kênh>` (CSV hay JSON, cột `product_id, title, brand,
       price, original_price`). Xem lại: `python stream/shop_catalog.py show --channel <kênh>`.
       Danh sách do shop đưa; hệ thống không tự lấy dữ liệu từ TikTok.
@@ -431,6 +434,29 @@ Nút **Mở phòng** trên trang (`stream/api/manager.py`, chạy trong containe
   nạp model xong mới bắt đầu tính giờ, để comment và lời host cùng nhịp.
 - Thử 28/11: CeraVe chain phút 120–123 ×5 ra 16 câu, giống chạy trên máy; live CeraVe (video HLS trễ ~1 giây so với
   đồng hồ phòng, pha trễ ~19 giây); file tải lên 1 phút ×5 ra 7 câu.
+
+### Bật tắt tính năng theo từng phòng (2/1)
+
+Form **Mở phòng** có thêm khung "Tính năng thêm". Người mở phòng chọn cho riêng phòng đó, mỗi dòng ghi giá ước tính mỗi giờ live.
+
+| Công tắc | Làm gì | Khi phòng không chọn thì theo |
+|---|---|---|
+| `catalog` | Tên món theo danh mục của shop, kèm gợi ý (mục 10 ở trên) | `LIVECLIP_CATALOG` |
+| `itemize` | Tự tìm món phụ, combo, quà tặng host nói tới trong đoạn bán (mục 7 ở trên) | `LIVECLIP_ITEMIZE` |
+
+- Bật khung này: khai các công tắc muốn hiện trong `docker/.env`, ví dụ `LIVECLIP_WEB_FEATURES=catalog,itemize`, rồi tạo lại
+  container `api`. Mặc định để trống: trang không hiện công tắc nào và máy chủ từ chối yêu cầu bật, để người lạ vào trang
+  mở công khai không bật được phần tốn tiền. `LIVECLIP_CATALOG`, `LIVECLIP_ITEMIZE` lúc này là giá trị chọn sẵn trên form.
+- Danh mục: phòng live và phiên đã quay lấy danh mục của chính kênh đó. Kênh chưa có danh mục thì công tắc bị mờ và ghi lý do.
+  Video tải lên không biết thuộc kênh nào nên người mở chọn shop từ danh sách.
+- Món phụ, combo, quà tặng: người mở phòng không cần biết trước buổi live có gì. Host không nói tới thì trang không hiện thêm
+  gì, chỉ tốn lượt gọi; tắt chỉ để đỡ tiền.
+- Lựa chọn chốt lúc mở phòng, phòng đang chạy không đổi được. Trang ghi lại ở thẻ **Hệ thống**, dòng "Tính năng thêm".
+- Đường đi: form → `stream/api/server.py` kiểm lại (`features.choose`) → `collect_live.py` hoặc `file_room.py` (`--features`)
+  → sự kiện `start` trong `live.sessions` → J1 ghi `sessions.features` → J3 đọc cho từng món. Phòng live bị ngắt rồi nối lại
+  (`_p2`) giữ nguyên lựa chọn. Database cũ tự thêm cột khi J1, J3 hay API chạy lần đầu.
+- Thêm một công tắc: thêm một mục trong `stream/features.py`, rồi gọi `features.on("<tên>", ctx["features"])` ở chỗ cần.
+- Test: `stream/test_cong_tac.py`. Xem trang bằng dữ liệu giả: `python stream/devtools/mock_api.py`.
 
 ## 4. Đo tải & ước lượng cho 100 phòng (M6)
 

@@ -6,12 +6,14 @@ Dữ liệu là kịch bản bán hàng tiếng Việt viết tay (không phải
 
     python stream/devtools/mock_api.py --port 8710
     # đặt LIVECLIP_ACCESS_CODE=abc để thử cổng mã truy cập (cùng guard với server thật)
+    # đặt LIVECLIP_WEB_FEATURES= (trống) để xem form không có công tắc nào, như bản mở công khai
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -24,7 +26,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "stream" / "api"))
+sys.path[:0] = [str(ROOT / "stream" / "api"), str(ROOT / "stream")]
+import features  # noqa: E402
 import guard  # noqa: E402
 
 WEB = ROOT / "stream" / "web"
@@ -202,10 +205,13 @@ def room_row(sid: str) -> dict:
     return {"stream_id": sid, "shop": "demoshop", "channel": "demoshop", "source": "local" if not run else "live",
             "speed": 5, "status": "running" if run else "ended", "started_at": T0 - (30 if run else 3600),
             "ended_at": None if run else T0 - 3000, "n_sentences": len(SCRIPT),
-            "n_products": 3 if not run else 1, "n_clip_files": 4 if not run else 0}
+            "n_products": 3 if not run else 1, "n_clip_files": 4 if not run else 0,
+            "features": CHOSEN.get(sid)}
 
 
 JOBS: list[dict] = []
+LISTS = {"demoshop": 24, "shopkhac.vn": 41}  # product lists in the database: channel -> products
+CHOSEN: dict[str, dict | None] = {}  # room -> features, as in sessions.features
 app = FastAPI(title="LiveClip mock")
 guard.install(app)
 app.mount("/static", StaticFiles(directory=str(WEB)), name="static")
@@ -286,7 +292,16 @@ def api_report_html(sid: str):
 
 @app.get("/api/manager/videos")
 def api_videos() -> list[dict]:
-    return [{"key": "raw/tt_prettyskin_demo", "name": "tt_prettyskin_demo", "where": "raw", "size_gb": 0.4, "has_comments": True}]
+    return [{"key": f"{w}/{n}", "name": n, "where": w, "size_gb": 0.4, "has_comments": w == "raw", "channel": ch}
+            for w, n, ch in (("raw", SID_DONE, "demoshop"), ("raw", "tt_prettyskin.vn_20261210_0900", "prettyskin.vn"),
+                             ("uploads", "up_buoi_toi_20261215_2010", ""))]
+
+
+@app.get("/api/features")
+def api_features() -> dict:
+    return {"features": [{"id": i, "on": features.env_on(i), **{k: features.FEATURES[i][k] for k in ("name", "about", "cost")}}
+                         for i in features.shown()],
+            "lists": [{"channel": c, "n": n} for c, n in LISTS.items()] if "catalog" in features.shown() else []}
 
 
 @app.get("/api/manager/jobs")
@@ -297,6 +312,26 @@ def api_jobs() -> list[dict]:
 class LiveReq(BaseModel):
     link: str
     minutes: float = 30
+    features: dict[str, bool] | None = None
+    shop_list: str = ""
+
+
+class LocalReq(BaseModel):
+    key: str
+    features: dict[str, bool] | None = None
+    shop_list: str = ""
+
+
+@app.post("/api/manager/local")
+def api_local(r: LocalReq) -> dict:
+    """Nothing runs: the running room of the mock takes the choice, so the page can be followed to the end."""
+    channel = next(v["channel"] for v in api_videos() if v["key"] == r.key)
+    try:
+        CHOSEN[SID_RUN] = features.choose(r.features, r.shop_list, channel, LISTS)
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
+    JOBS.insert(0, {"id": f"j{len(JOBS)}", "kind": "file", "label": r.key, "sid": SID_RUN, "status": "running", "message": ""})
+    return JOBS[0]
 
 
 @app.post("/api/manager/live")
@@ -309,6 +344,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8710)
     a = ap.parse_args()
+    os.environ.setdefault("LIVECLIP_WEB_FEATURES", "catalog,itemize")
     make_media()
     app.mount("/media/clips", StaticFiles(directory=str(MEDIA)), name="clips")
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
