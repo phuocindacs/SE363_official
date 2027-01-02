@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     started_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     ended_at        TIMESTAMPTZ,
     status          TEXT NOT NULL DEFAULT 'running',
-    clock_offset_s  DOUBLE PRECISION
+    clock_offset_s  DOUBLE PRECISION,
+    features        JSONB  -- 2/1: optional steps chosen when the room was opened (stream/features.py); NULL = docker/.env
 );
 
 CREATE TABLE IF NOT EXISTS sentences (

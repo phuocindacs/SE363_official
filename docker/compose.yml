@@ -223,6 +223,10 @@ services:
       HF_HOME: /app/data/.cache/huggingface
       # 21/12: punctuation before cutting live sentences; needs an app image built with PUNCT=1 (see .env.example)
       LIVECLIP_PUNCT: ${LIVECLIP_PUNCT:-0}
+      # 2/1: switches shown on the "Mở phòng" form (stream/features.py); the two below are where they start
+      LIVECLIP_WEB_FEATURES: ${LIVECLIP_WEB_FEATURES:-}
+      LIVECLIP_CATALOG: ${LIVECLIP_CATALOG:-0}
+      LIVECLIP_ITEMIZE: ${LIVECLIP_ITEMIZE:-0}
       PYTHONPATH: /app/src
       # folder names of live rooms use local time (Vietnam, UTC+7); POSIX form, no zoneinfo files needed
       TZ: ICT-7

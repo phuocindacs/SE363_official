@@ -6,12 +6,13 @@ Reads `live.products` (`close`, `final`) from Kafka. For each `(stream_id, produ
      and updates `sentences.phase_final`.
   3. Extracts product card via `llm/card.py` through `llm_gate` (model/prompt from `model_registry`). At the end of the
      room the card made during the live is kept when the segment barely changed (`card_still_fits`).
-     With LIVECLIP_CATALOG=1 (26/12, default off), looks for the product in the shop's own list (`llm/danh_muc.py`, job
-     `catalog`) while the clips are judged: one call, a second one only to suggest names when the first finds nothing.
+     With `catalog` on for the room (26/12, default off, stream/features.py), looks for the product in the shop's own list
+     (`llm/danh_muc.py`, job `catalog`) while the clips are judged: one call, a second one only to suggest names when the
+     first finds nothing.
   4. Generates candidate 30-90s clips via `highlight/chon_hl.py` (`top_clips(..., 99, 0.3)`).
   5. Judges candidate clips via `highlight/cham_clip.py` (`clip_j2`, `thinking=minimal`) through `llm_gate`.
-     With LIVECLIP_ITEMIZE=1 (18/12, default off), lists every item the host sold in the product's segment
-     (`llm/khai_mon.py`, job `itemize`) alongside steps 3-5, so a product merged into another one still shows up.
+     With `itemize` on for the room (18/12, default off, stream/features.py), lists every item the host sold in the
+     product's segment (`llm/khai_mon.py`, job `itemize`) alongside steps 3-5, so a product merged into another one still shows up.
   6. Selects shop clips via `chon_hl.shop_clips` and assembles results via `pipeline/product_result.build_product`.
   7. Persists `cards` and `clips` in Postgres, supersedes older versions, and emits `live.clips` to Kafka.
 
@@ -34,6 +35,7 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stream"))
 import common  # noqa: E402
+import features  # noqa: E402
 import llm_gate  # noqa: E402
 import shop_catalog  # noqa: E402
 
@@ -138,10 +140,11 @@ def _clip_args(cfg: dict[str, Any]) -> argparse.Namespace:
     return la
 
 
-def itemize_enabled() -> bool:
-    """18/12: the itemize pass (one more LLM call per product) runs only with LIVECLIP_ITEMIZE=1. Off by default: it
-    adds a call per product on the same Kaggle account as the card (first live room: 21/12)."""
-    return os.environ.get("LIVECLIP_ITEMIZE", "0").strip().lower() in ("1", "true", "yes", "on")
+def itemize_enabled(room: dict | None = None) -> bool:
+    """18/12: the itemize pass (one more LLM call per product) runs only when the room asked for it (`room` =
+    sessions.features) or, for a room that says nothing, with LIVECLIP_ITEMIZE=1. Off by default: it adds a call per product
+    on the same Kaggle account as the card (first live room: 21/12)."""
+    return features.on("itemize", room)
 
 
 def _itemize_args(cfg: dict[str, Any]) -> argparse.Namespace:
@@ -275,6 +278,7 @@ def process_product_event(
         shop:         str
         prod_names:   dict[product code -> name] (optional; the itemize pass lists the products sold before)
         catalog, pinned_ids, pin_spans: the shop's product list and what was pinned (optional, stream/shop_catalog.py)
+        features:     what the room chose when it was opened (optional, stream/features.py)
     """
     w = _ensure_g3()
     sid = ev["stream_id"]
@@ -341,7 +345,7 @@ def process_product_event(
 
     # Step 2b (18/12): itemize the segment (prompt khai_v6), in its own thread while the card and clips run
     it_fut, it_pool, it_model = None, None, ""
-    if gate is not None and itemize_enabled():
+    if gate is not None and itemize_enabled(ctx.get("features")):
         i_cfg = itemize_cfg or common.get_active_model("prompt", "itemize")["params"]
         ia = _itemize_args(i_cfg)
         it_model = ia.model
@@ -520,9 +524,10 @@ def wait_for_phase(conn, ev: dict[str, Any], timeout: float = 900.0, poll: float
 def load_session_ctx_pg(conn, sid: str) -> dict[str, Any]:
     """Load session sentences, PhoBERT probs, comments, pins, viewers from Postgres."""
     with conn.cursor() as cur:
-        cur.execute("SELECT shop FROM sessions WHERE stream_id = %s", (sid,))
+        cur.execute("SELECT shop, features FROM sessions WHERE stream_id = %s", (sid,))
         row = cur.fetchone()
         shop = row[0] if row else common.resolve_shop(sid)
+        room = row[1] if row else None  # steps chosen when the room was opened; None = docker/.env
 
         cur.execute(
             'SELECT utt_id, "start", "end", text, probs, product FROM sentences '
@@ -571,7 +576,8 @@ def load_session_ctx_pg(conn, sid: str) -> dict[str, Any]:
         "pin_times": _pin_times_from_events(shop_events),
         "viewers": viewers,
         "prod_names": prod_names,
-        "catalog": shop_catalog.for_room(conn, sid),
+        "features": room,
+        "catalog": shop_catalog.for_room(conn, sid, room),
         "pinned_ids": shop_catalog.pinned_ids(shop_events),
         "pin_spans": shop_catalog.pin_spans(shop_events),
     }

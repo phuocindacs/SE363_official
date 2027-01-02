@@ -13,6 +13,7 @@ Endpoints:
     GET  /api/rooms                        sessions, newest first
     GET  /api/rooms/{sid}/snapshot         everything the page needs for one room
     GET  /api/rooms/{sid}/stream           SSE: `sentences`, `products`, `comments`, `stats`, `health` events
+    GET  /api/features                     optional steps the "Mở phòng" form can switch on (stream/features.py)
     POST /api/clips/choice                 shop keeps / drops a clip  {stream_id, clip_id, version, choice}
     GET  /media/clips/<sid>/<file>         exported mp4 / jpg (HTTP range, seekable)
     GET  /media/hls/<sid>/index.m3u8       live room video (HLS)
@@ -39,6 +40,8 @@ from starlette.concurrency import run_in_threadpool
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stream"))
 import common  # noqa: E402
+import features  # noqa: E402
+import shop_catalog  # noqa: E402
 sys.path.insert(0, str(ROOT / "stream" / "api"))
 import manager  # noqa: E402
 import guard  # noqa: E402
@@ -402,6 +405,8 @@ class LiveReq(BaseModel):
     link: str
     minutes: float = 30
     category: str = ""
+    features: dict[str, bool] | None = None  # None = an old page or a form without switches: docker/.env decides
+    shop_list: str = ""
 
 
 class LocalReq(BaseModel):
@@ -410,11 +415,15 @@ class LocalReq(BaseModel):
     with_events: bool = True
     start: float = 0
     end: float | None = None
+    features: dict[str, bool] | None = None
+    shop_list: str = ""
 
 
 class UrlReq(BaseModel):
     url: str
     speed: float = 1
+    features: dict[str, bool] | None = None
+    shop_list: str = ""
 
 
 def _bad(ex: Exception) -> HTTPException:
@@ -428,6 +437,26 @@ def _room_slot() -> None:
         guard.check_new_room(running)
     except ValueError as ex:
         raise HTTPException(429, str(ex))
+
+
+def _shop_lists() -> dict[str, int]:
+    with common.get_pg_conn() as conn:
+        return shop_catalog.channels(conn)
+
+
+def _features(asked: dict[str, bool] | None, shop_list: str, channel: str = "") -> dict | None:
+    """The optional steps of a room about to open (ValueError when the form asked for something it cannot have)."""
+    return features.choose(asked, shop_list, channel, _shop_lists() if (asked or {}).get("catalog") else {})
+
+
+@app.get("/api/features")
+def api_features() -> dict:
+    """The switches of the form and the product lists to choose from; no switch unless LIVECLIP_WEB_FEATURES names it."""
+    ids = features.shown()
+    lists = _shop_lists() if "catalog" in ids else {}
+    return {"features": [{"id": i, "on": features.env_on(i), **{k: features.FEATURES[i][k] for k in ("name", "about", "cost")}}
+                         for i in ids],
+            "lists": [{"channel": c, "n": n} for c, n in lists.items()]}
 
 
 @app.get("/api/manager/jobs")
@@ -444,7 +473,8 @@ def api_videos() -> list[dict]:
 def api_live(r: LiveReq) -> dict:
     _room_slot()
     try:
-        return manager.start_live(r.link, guard.cap_minutes(r.minutes), r.category).to_dict()
+        feats = _features(r.features, r.shop_list, manager.channel_from_link(r.link))
+        return manager.start_live(r.link, guard.cap_minutes(r.minutes), r.category, feats).to_dict()
     except ValueError as ex:
         raise _bad(ex)
 
@@ -453,7 +483,8 @@ def api_live(r: LiveReq) -> dict:
 def api_local(r: LocalReq) -> dict:
     _room_slot()
     try:
-        return manager.start_local(r.key, r.speed, r.with_events, r.start, r.end).to_dict()
+        feats = _features(r.features, r.shop_list, manager.video_channel(r.key.partition("/")[2]))
+        return manager.start_local(r.key, r.speed, r.with_events, r.start, r.end, feats).to_dict()
     except ValueError as ex:
         raise _bad(ex)
 
@@ -462,15 +493,22 @@ def api_local(r: LocalReq) -> dict:
 def api_url(r: UrlReq) -> dict:
     _room_slot()
     try:
-        return manager.start_url(r.url, r.speed).to_dict()
+        return manager.start_url(r.url, r.speed, _features(r.features, r.shop_list)).to_dict()
     except ValueError as ex:
         raise _bad(ex)
 
 
 @app.put("/api/manager/upload")
-async def api_upload(request: Request, name: str = "video.mp4", speed: float = 1) -> dict:
-    """Raw request body = the video file (no multipart dependency); saved to data/uploads/<room>/video.mp4."""
+async def api_upload(request: Request, name: str = "video.mp4", speed: float = 1, feats: str = "",
+                     shop_list: str = "") -> dict:
+    """Raw request body = the video file (no multipart dependency); saved to data/uploads/<room>/video.mp4. `feats` = ids of
+    the steps switched on, separated by commas ('-' = all off, empty = docker/.env)."""
     _room_slot()
+    try:  # before the body is read, so a refused room does not cost an upload
+        asked = {i: i in feats.split(",") for i in {*features.shown(), *feats.split(",")} - {"", "-"}} if feats else None
+        chosen = await run_in_threadpool(_features, asked, shop_list)
+    except ValueError as ex:
+        raise _bad(ex)
     cap = guard.limits()["max_upload_bytes"]
     if int(request.headers.get("content-length") or 0) > cap:
         raise HTTPException(413, f"Video quá lớn, bản dùng thử nhận tối đa {cap // 2**20} MB.")
@@ -489,7 +527,7 @@ async def api_upload(request: Request, name: str = "video.mp4", speed: float = 1
     if size < 1000:
         out.unlink(missing_ok=True)
         raise HTTPException(400, "File rỗng hoặc tải lên bị ngắt")
-    return manager.start_file(out, sid, speed, None, source="upload", label=name).to_dict()
+    return manager.start_file(out, sid, speed, None, source="upload", label=name, feats=chosen).to_dict()
 
 
 @app.post("/api/manager/jobs/{job_id}/stop")

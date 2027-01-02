@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>LiveClip</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 24'%3E%3Crect width='32' height='24' rx='6' fill='%23e50914'/%3E%3Cpath d='M13 7l8 5-8 5z' fill='%23fff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/style.css?v=23">
+  <link rel="stylesheet" href="/static/style.css?v=24">
 </head>
 <body class="empty">
   <a class="skip" href="#products-sec">Đến danh sách món và clip</a>
@@ -164,6 +164,7 @@
         <label>Đến phút <input name="to" type="number" min="0" step="1" placeholder="hết video"></label>
       </div>
       <label class="check"><input type="checkbox" name="events" checked> Phát kèm comment và người xem đã thu (nếu có)</label>
+      <fieldset class="extras" hidden></fieldset>
       <p class="note">Lời host được chép lại bằng nhận dạng giọng nói theo đúng tốc độ phát, như một buổi live.</p>
       <button class="primary">Chạy video này</button>
     </form>
@@ -174,6 +175,7 @@
       <label>Theo dõi trong
         <select name="minutes"><option value="15">15 phút</option><option value="30" selected>30 phút</option>
           <option value="60">1 giờ</option></select></label>
+      <fieldset class="extras" hidden></fieldset>
       <p class="note">Kênh chưa live thì hệ thống báo lại sau vài giây. Đừng thử nhiều kênh liên tiếp: TikTok sẽ chặn tạm, đợi vài phút rồi mở lại.</p>
       <button class="primary">Bắt đầu theo dõi</button>
     </form>
@@ -185,6 +187,7 @@
         <input name="url" placeholder="https://drive.google.com/file/d/.../view"></label>
       <label>Tốc độ
         <select name="speed"><option value="1" selected>×1, như live thật</option><option value="5">×5, nhanh hơn</option></select></label>
+      <fieldset class="extras" hidden></fieldset>
       <p class="note">Video tải lên không có comment hay người xem. Link Google Drive phải bật "Bất kỳ ai có đường liên kết".</p>
       <progress id="up-prog" max="1" value="0" hidden></progress>
       <button class="primary">Tải lên và chạy</button>
@@ -214,6 +217,6 @@
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
   <script src="/static/vendor/hls.min.js"></script>
-  <script src="/static/app.js?v=23"></script>
+  <script src="/static/app.js?v=24"></script>
 </body>
 </html>

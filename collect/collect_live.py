@@ -645,6 +645,7 @@ class LiveSession:
             "event": "start", "shop": self.channel.get("shop_group") or "",
             "channel": self.unique_id, "source": "live", "speed": 1.0,
             "video_t0_wall": self.segment.t0, "stream_url": url,
+            **({"features": self.args.features} if getattr(self.args, "features", None) else {}),
         })
         log.info("[%s] bắt đầu quay %s (%s)", self.unique_id, folder_name, quality)
 
@@ -1060,6 +1061,8 @@ async def main() -> None:
                         help="tự dừng sau bấy nhiêu giờ, lưu gọn các phiên đang quay (Kaggle: để dưới giới hạn phiên)")
     parser.add_argument("--kafka", default="",
                         help="Kafka bootstrap servers to stream live events (empty = disabled, file-only)")
+    parser.add_argument("--features", type=json.loads, default=None,
+                        help="(--kafka) JSON tính năng thêm của phòng, xem stream/features.py; trống = theo docker/.env")
     parser.add_argument("--check", action="store_true", help="chỉ in kênh nào đang live rồi thoát, không quay")
     args = parser.parse_args()
 

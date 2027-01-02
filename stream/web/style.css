@@ -260,6 +260,16 @@ dialog h2 { font-size: 20px; margin-bottom: 12px; }
 .op-pane input:not([type=checkbox]), .op-pane select { width: 100%; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
 .op-pane .row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
 .op-pane label.check { display: flex; gap: 8px; align-items: center; color: var(--ink); }
+.extras { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 10px; }
+.extras legend { padding: 0 6px; margin-left: -6px; font-size: 13px; font-weight: 600; }
+.extra { padding: 6px 0 10px; }
+.extra .check { flex-wrap: wrap; row-gap: 0; font-weight: 600; }
+.extra .cost { margin-left: auto; font-weight: 400; font-size: 12.5px; color: var(--ink-2); }
+.extra .note, .extra .from { margin-left: 27px; }
+.extra .why { color: var(--ink); }
+.extra .from { margin-top: 6px; }
+.extra.off .check, .extra.off .cost { color: var(--ink-3); cursor: not-allowed; }
+.extra.off .why { color: var(--warn); }
 .primary { justify-self: start; border: 0; background: var(--blue); color: #fff; border-radius: 999px; padding: 10px 20px; font-weight: 600; }
 .primary:disabled { opacity: .5; cursor: wait; }
 .op-error { margin-top: 12px; color: #d93025; font-size: 13.5px; }
@@ -299,6 +309,7 @@ progress { width: 100%; }
   .kpis div { min-width: 0; flex: 1 1 40%; }
   .detail { grid-template-columns: 110px 1fr; gap: 12px; } .player { width: 110px; }
   .op-pane .row { grid-template-columns: 1fr; }
+  .extra .cost { flex-basis: 100%; margin-left: 27px; }
   .product { padding: 14px; }
   .prices li { grid-template-columns: 1fr; gap: 0; }
 }

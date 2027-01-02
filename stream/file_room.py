@@ -45,6 +45,8 @@ def main() -> None:
     ap.add_argument("--channel", default="")
     ap.add_argument("--bootstrap", default=common.KAFKA_BOOTSTRAP)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--features", type=json.loads, default=None,
+                    help="JSON: optional steps of this room (stream/features.py); none = docker/.env")
     args = ap.parse_args()
 
     send, close = replay.make_kafka_sender(args.bootstrap)
@@ -66,7 +68,8 @@ def main() -> None:
     shop = args.shop or common.resolve_shop(sid)
     emit(common.TOPIC_SESSIONS, {"event": "start", "shop": shop, "channel": args.channel or shop,
                                  "source": args.source, "speed": speed, "video": args.video,
-                                 "start_offset": args.start}, args.start)
+                                 "start_offset": args.start,
+                                 **({"features": args.features} if args.features else {})}, args.start)
     print(f"[file_room] {sid}: start, speed x{speed:g}, video {args.video}", flush=True)
 
     stop = threading.Event()

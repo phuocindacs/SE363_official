@@ -27,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "stream"))
 import common  # noqa: E402
+import shop_catalog  # noqa: E402
 
 try:  # server.py imports this file as a plain module (stream/api on sys.path); also allow `stream.api.manager`
     from . import gdrive
@@ -190,7 +191,12 @@ def find_live_sid(channel: str, since: float) -> str:
     return best
 
 
-def start_live(link: str, minutes: float, category: str = "") -> Job:
+def feature_args(feats: dict | None) -> list[str]:
+    """Optional steps chosen on the form (stream/features.py), passed on to the script that sends the room's start event."""
+    return ["--features", json.dumps(feats, ensure_ascii=False)] if feats else []
+
+
+def start_live(link: str, minutes: float, category: str = "", feats: dict | None = None) -> Job:
     channel = channel_from_link(link)
     with _LOCK:  # one recorder per channel: a second click must not start another one writing the same room folder
         for j in JOBS.values():
@@ -205,10 +211,16 @@ def start_live(link: str, minutes: float, category: str = "") -> Job:
         cmd += ["--stop-after-hours", f"{max(1.0, minutes) / 60:.4f}"]
     if category:
         cmd += ["--category", category]
-    spawn(job, cmd)
+    spawn(job, cmd + feature_args(feats))
     with _LOCK:
         JOBS[job.id] = job
     return job
+
+
+def video_channel(name: str) -> str:
+    """TikTok channel of a recorded session (its folder name says so); '' for an uploaded or Drive video."""
+    ch = shop_catalog.channel_of(name)  # a name of another form comes back as it was, without the "__..." part
+    return "" if ch == name.split("__", 1)[0] else ch
 
 
 def local_videos() -> list[dict]:
@@ -223,12 +235,13 @@ def local_videos() -> list[dict]:
                 continue
             out.append({"key": f"{kind}/{d.name}", "name": d.name, "where": kind,
                         "size_gb": round(v.stat().st_size / 1e9, 2),
-                        "has_comments": (d / "comments.jsonl").exists() and (d / "comments.jsonl").stat().st_size > 0})
+                        "has_comments": (d / "comments.jsonl").exists() and (d / "comments.jsonl").stat().st_size > 0,
+                        "channel": video_channel(d.name)})
     return sorted(out, key=lambda x: x["name"])
 
 
 def start_file(video: Path, sid: str, speed: float, events_dir: Path | None, start: float = 0.0,
-               end: float | None = None, source: str = "local", label: str = "") -> Job:
+               end: float | None = None, source: str = "local", label: str = "", feats: dict | None = None) -> Job:
     write_room(sid, {"video": str(video), "start": start, "source": source})
     job = Job("file", label or sid, sid)
     cmd = [sys.executable, str(ROOT / "stream" / "file_room.py"), "--video", str(video), "--stream-id", sid,
@@ -237,13 +250,14 @@ def start_file(video: Path, sid: str, speed: float, events_dir: Path | None, sta
         cmd += ["--end", f"{end:g}"]
     if events_dir is not None:
         cmd += ["--events-dir", str(events_dir)]
-    spawn(job, cmd)
+    spawn(job, cmd + feature_args(feats))
     with _LOCK:
         JOBS[job.id] = job
     return job
 
 
-def start_local(key: str, speed: float, with_events: bool, start: float = 0.0, end: float | None = None) -> Job:
+def start_local(key: str, speed: float, with_events: bool, start: float = 0.0, end: float | None = None,
+                feats: dict | None = None) -> Job:
     kind, _, name = key.partition("/")
     base = VIDEO_DIRS.get(kind)
     if base is None or not (base / name / "video.mp4").exists():
@@ -251,14 +265,14 @@ def start_local(key: str, speed: float, with_events: bool, start: float = 0.0, e
     d = base / name
     sid = unique_sid(f"{name}__run_{datetime.now().strftime('%m%d_%H%M%S')}")
     ev = d if with_events and (d / "comments.jsonl").exists() else None
-    return start_file(d / "video.mp4", sid, speed, ev, start, end, source="local", label=name)
+    return start_file(d / "video.mp4", sid, speed, ev, start, end, source="local", label=name, feats=feats)
 
 
 def new_upload_sid(name: str) -> str:
     return unique_sid(f"up_{slug(Path(name).stem)}_{stamp()}")
 
 
-def start_drive(url: str, speed: float) -> Job:
+def start_drive(url: str, speed: float, feats: dict | None = None) -> Job:
     """Google Drive share link: download once into uploads/drive_<id>/ (the room id starts with that folder name so
     server.video_info finds the video), then play it like a local video. No comments: Drive gives only the file."""
     try:
@@ -293,19 +307,19 @@ def start_drive(url: str, speed: float) -> Job:
         cmd = [sys.executable, str(ROOT / "stream" / "file_room.py"), "--video", str(out), "--stream-id", sid,
                "--speed", f"{speed:g}", "--source", "upload", "--bootstrap", BOOTSTRAP]
         job.status = "starting"
-        spawn(job, cmd)
+        spawn(job, cmd + feature_args(feats))
 
     threading.Thread(target=worker, daemon=True).start()
     return job
 
 
-def start_url(url: str, speed: float) -> Job:
+def start_url(url: str, speed: float, feats: dict | None = None) -> Job:
     if not re.match(r"^https?://", url.strip()):
         raise ValueError("Link video phải bắt đầu bằng http:// hoặc https://")
     if "tiktok.com/@" in url:
         raise ValueError("Đây là link kênh TikTok: dùng mục Link TikTok live.")
     if gdrive.is_drive_link(url):
-        return start_drive(url, speed)
+        return start_drive(url, speed, feats)
     sid = new_upload_sid(url.rstrip("/").split("/")[-1].split("?")[0] or "link")
     out = UPLOADS / sid / "video.mp4"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -328,7 +342,7 @@ def start_url(url: str, speed: float) -> Job:
         cmd = [sys.executable, str(ROOT / "stream" / "file_room.py"), "--video", str(out), "--stream-id", sid,
                "--speed", f"{speed:g}", "--source", "upload", "--bootstrap", BOOTSTRAP]
         job.status = "starting"
-        spawn(job, cmd)
+        spawn(job, cmd + feature_args(feats))
 
     threading.Thread(target=worker, daemon=True).start()
     return job
