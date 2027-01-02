@@ -67,11 +67,22 @@ CREATE TABLE IF NOT EXISTS cards (
     prices          JSONB NOT NULL DEFAULT '[]'::jsonb,  -- 8/12: card v7, every price the host said {gia, loai, cau}
     items           JSONB NOT NULL DEFAULT '[]'::jsonb,  -- 18/12: llm/khai_mon.py (LIVECLIP_ITEMIZE=1), items sold in
                                                          -- the segment {ten, loai, ban, utt_id, t, trich, trich_ok}
-    catalog         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- 26/12: llm/danh_muc.py (LIVECLIP_CATALOG=1), the shop product
-                                                         -- the card was matched to {title, host_name, product_id, price, ...}
+    catalog         JSONB NOT NULL DEFAULT '{}'::jsonb,  -- 26/12: llm/danh_muc.py (LIVECLIP_CATALOG=1), the shop product the
+                                                         -- card was matched to {title, name, host_name, reason, product_id,
+                                                         -- price, list_price}, or {host_name, suggest}; pinned = on screen then
     model           TEXT NOT NULL DEFAULT '',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (stream_id, product, version)
+);
+
+-- 2/1: the name the shop chose on the page for a product (stream/common.py CARD_NAME)
+CREATE TABLE IF NOT EXISTS name_choices (
+    stream_id       TEXT NOT NULL,
+    product         TEXT NOT NULL,
+    choice          TEXT NOT NULL DEFAULT '',            -- 'pick' (name = a product of the list), 'host', '' = undone
+    name            TEXT NOT NULL DEFAULT '',
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (stream_id, product)
 );
 
 -- 26/12: product list of a TikTok channel, kept between live sessions (stream/shop_catalog.py)

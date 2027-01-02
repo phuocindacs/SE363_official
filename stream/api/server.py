@@ -123,14 +123,16 @@ def sentences_since(sid: str, since: float) -> list[dict]:
 
 def products(sid: str) -> list[dict]:
     """Latest version of every product with its card and its clips (đạt first, then tạm, then the rest)."""
-    prods = q("""
+    prods = q(f"""
         SELECT DISTINCT ON (p.product) p.product, p.version, p.name AS seg_name, p.segments, p.status,
                p.opened_t, p.closed_t, p.viewers_avg, p.viewers_pct, p.updated_at,
-               c.name, c.brand, c.category, c.sale_price, c.list_price, c.claims, c.claim_sources, c.price_hint, c.price_time,
-               c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices, c.items,
+               {common.CARD_NAME} AS name, c.brand, c.category, c.sale_price, c.list_price, c.claims, c.claim_sources,
+               c.price_hint, c.price_time, c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices, c.items, c.catalog,
+               COALESCE(h.choice, '') AS name_choice,
                c.created_at AS card_at
         FROM products p
         LEFT JOIN cards c ON c.stream_id = p.stream_id AND c.product = p.product AND c.version = p.version
+        {common.CARD_NAME_JOIN}
         WHERE p.stream_id = %s
         ORDER BY p.product, p.version DESC""", (sid,))
     clips = q("""
@@ -250,8 +252,9 @@ async def api_stream(sid: str) -> StreamingResponse:
                            (SELECT MAX(created_at) FROM cards WHERE stream_id = %s) AS c,
                            (SELECT MAX(GREATEST(created_at, COALESCE(exported_at, created_at))) FROM clips
                              WHERE stream_id = %s) AS k,
-                           (SELECT COUNT(*) FILTER (WHERE shop_choice <> '') FROM clips WHERE stream_id = %s) AS ch
-                    """, (sid, sid, sid, sid))
+                           (SELECT COUNT(*) FILTER (WHERE shop_choice <> '') FROM clips WHERE stream_id = %s) AS ch,
+                           (SELECT MAX(updated_at) FROM name_choices WHERE stream_id = %s) AS n
+                    """, (sid, sid, sid, sid, sid))
                 sig = json.dumps(jsonable(sig[0]))
                 # 9/12: the page read the room status once (snapshot) and its clock kept counting after the live
                 # ended until a reload. Push the session row whenever its status changes.
@@ -334,6 +337,37 @@ async def api_choice(c: Choice) -> dict:
         raise HTTPException(400, "choice must be keep, drop or empty")
     await run_in_threadpool(q, "UPDATE clips SET shop_choice = %s WHERE stream_id = %s AND clip_id = %s "
                                "AND version = %s", (c.choice, c.stream_id, c.clip_id, c.version))
+    return {"ok": True}
+
+
+class NameChoice(BaseModel):
+    stream_id: str
+    product: str
+    choice: str
+    name: str = ""
+
+
+def catalog_names(cat: dict | None) -> list[str]:
+    """The product names of the shop's list that the page offers on a card (cards.catalog, llm/danh_muc.py)."""
+    cat = cat or {}
+    return [x for x in [cat.get("title"), *(cat.get("suggest") or []), (cat.get("pinned") or {}).get("title")] if x]
+
+
+@app.post("/api/cards/name")
+def api_card_name(c: NameChoice) -> dict:
+    """2/1: the shop corrects a product's name: 'pick' one of the names offered on the card, 'host' = the name from the
+    host's words, '' = undo. It holds for the later versions of the product too."""
+    if c.choice not in ("pick", "host", ""):
+        raise HTTPException(400, "choice must be pick, host or empty")
+    row = q("SELECT catalog FROM cards WHERE stream_id = %s AND product = %s ORDER BY version DESC LIMIT 1",
+            (c.stream_id, c.product))
+    if not row:
+        raise HTTPException(404, "Món này chưa có thẻ.")
+    if c.choice == "pick" and c.name not in catalog_names(row[0]["catalog"]):
+        raise HTTPException(400, "Tên này không nằm trong các gợi ý của thẻ.")
+    q("INSERT INTO name_choices (stream_id, product, choice, name) VALUES (%s, %s, %s, %s) "
+      "ON CONFLICT (stream_id, product) DO UPDATE SET choice=EXCLUDED.choice, name=EXCLUDED.name, updated_at=NOW()",
+      (c.stream_id, c.product, c.choice, c.name if c.choice == "pick" else ""))
     return {"ok": True}
 
 
@@ -497,6 +531,7 @@ def points_total(c: dict | None) -> int | str:
 def report_rows(sid: str, base_url: str) -> list[dict]:
     rows, prods = [], products(sid)
     scored = any(c.get("points") for p in prods for c in p["clips"])  # clip_j5 only
+    listed = any(p.get("catalog") for p in prods)  # LIVECLIP_CATALOG=1 only
     for p in prods:
         claims = "; ".join(x for x in (p.get("claims") or []) if x)
         unheard = "; ".join(c["claim"] for c in (p.get("claim_sources") or []) if c and c.get("ok") is False)
@@ -504,6 +539,9 @@ def report_rows(sid: str, base_url: str) -> list[dict]:
         for i, c in enumerate(clips, 1):
             rows.append({
                 "Món": p["product"], "Tên món": p.get("name") or p.get("seg_name") or "",
+                **({"Tên theo lời host": (p.get("catalog") or {}).get("host_name") or p.get("name") or "",
+                    "Có thể là (danh mục shop)": "; ".join((p.get("catalog") or {}).get("suggest") or [])
+                    if not p.get("name_choice") else ""} if listed else {}),
                 "Hãng": p.get("brand") or "", "Giá bán": p.get("sale_price") or "", "Giá gốc": p.get("list_price") or "",
                 "Lời host về giá": price_note(p),
                 "Câu báo giá có trong lời host": QUOTE_VN.get(p.get("sale_quote_ok"), ""),

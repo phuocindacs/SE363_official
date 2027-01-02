@@ -1,7 +1,7 @@
 """Product list of a TikTok channel, kept in Postgres (`shop_products`) and reused by every later live of that channel.
 
-With LIVECLIP_CATALOG=1, J3 gives the list to the LLM when it makes a product card, so the card picks a real product name
-instead of guessing one from distorted speech-to-text (llm/danh_muc.py). Off by default.
+With LIVECLIP_CATALOG=1, J3 looks for each product card in this list after the card is made, so the card shows a real product
+name instead of one guessed from distorted speech-to-text (llm/danh_muc.py). Off by default.
 
     # a file from the shop: .json (list of products) or .csv with a header
     python stream/shop_catalog.py load products.csv --channel cerave.vietnam_official
@@ -44,6 +44,38 @@ def pinned_ids(shop_events: list[dict]) -> list[str]:
         if pid not in ("", "0") and pid not in out:
             out.append(pid)
     return out
+
+
+def pin_spans(shop_events: list[dict]) -> list[tuple[float, float, str]]:
+    """[(from, to, product_id)]: what was pinned on screen and when. A pin lasts until the next pin or unpin. TikTok sends
+    the same pin again every few seconds (162 of 169 events in a 30-minute room): still one pin."""
+    out, now = [], None
+    for ev in sorted(shop_events, key=lambda r: float(r.get("t") or 0)):
+        pid = str(ev.get("pop_product_id") or "")
+        pid = "" if pid == "0" else pid
+        if now and pid == now[1]:
+            continue
+        if now and (pid or ev.get("action_type") == 2):
+            out.append((now[0], float(ev["t"]), now[1]))
+            now = None
+        if pid:
+            now = (float(ev["t"]), pid)
+    return out + ([(now[0], float("inf"), now[1])] if now else [])
+
+
+def pinned_during(spans: list[tuple[float, float, str]], times: list[tuple[float, float]], least: float = 5.0,
+                  stale: float = 60.0) -> str | None:
+    """The product pinned for the longest time while the host sold this one (`times` = its segments in seconds). None when
+    that pin had been up for more than `stale` seconds before the host turned to this product: it was left there from an
+    earlier one (0/9 right on the labeled rooms, against 25/36 for the others)."""
+    held: dict[str, float] = {}
+    for a, b, pid in spans:
+        held[pid] = held.get(pid, 0.0) + sum(max(0.0, min(b, e) - max(a, s)) for s, e in times)
+    best = max(held, key=held.get, default=None)
+    if best is None or held[best] <= least:
+        return None
+    fresh = any(pid == best and b > s and a < e and a >= s - stale for a, b, pid in spans for s, e in times)
+    return best if fresh else None
 
 
 def _price(v) -> int | None:

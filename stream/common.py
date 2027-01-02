@@ -219,7 +219,17 @@ SCHEMA_UPDATES = [
     "brand TEXT NOT NULL DEFAULT '', price BIGINT, list_price BIGINT, url TEXT NOT NULL DEFAULT '', "
     "source TEXT NOT NULL DEFAULT '', active BOOLEAN NOT NULL DEFAULT TRUE, "
     "fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (channel, product_id))",
+    # 2/1: the name the shop chose on the page for a product of a room; kept apart from `cards` so a new card version
+    # made by J3 never undoes it
+    "CREATE TABLE IF NOT EXISTS name_choices (stream_id TEXT NOT NULL, product TEXT NOT NULL, "
+    "choice TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', "
+    "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (stream_id, product))",
 ]
+# The name to show for a card: `c` = cards, `h` = name_choices. 'pick' = a product of the shop's list, 'host' = the name
+# from the host's words instead of the matched product.
+CARD_NAME = """CASE h.choice WHEN 'pick' THEN h.name
+    WHEN 'host' THEN COALESCE(NULLIF(c.catalog->>'host_name', ''), c.name) ELSE c.name END"""
+CARD_NAME_JOIN = "LEFT JOIN name_choices h ON h.stream_id = p.stream_id AND h.product = p.product"
 _SCHEMA_DONE: set[str] = set()
 
 
@@ -237,8 +247,12 @@ def ensure_schema_updates(conn) -> None:
     if key in _SCHEMA_DONE:
         return
     with conn.cursor() as cur:
-        for sql in SCHEMA_UPDATES:
-            cur.execute(sql)
+        cur.execute("SELECT pg_advisory_lock(363)")  # J3 and the API can start at once: two ALTER TABLE together can fail
+        try:
+            for sql in SCHEMA_UPDATES:
+                cur.execute(sql)
+        finally:
+            cur.execute("SELECT pg_advisory_unlock(363)")
     _SCHEMA_DONE.add(key)
 
 

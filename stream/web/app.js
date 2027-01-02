@@ -650,6 +650,21 @@ function alsoHtml(p) {
   return (own.length ? `<div class="also"><p title="Máy có thể đã gộp món này vào món ở trên, nên nó có thể chưa có thẻ và clip riêng.">Đoạn này host còn bán:</p><ul>${own.map(row).join("")}</ul></div>` : "")
     + (rest.length ? `<details class="also-more"><summary>Biến thể, combo, quà tặng (${rest.length})</summary><ul>${rest.map(row).join("")}</ul></details>` : "");
 }
+// Tên món theo danh mục của shop (llm/danh_muc.py, bật bằng LIVECLIP_CATALOG=1): tên nào là của danh mục, tên nào theo
+// lời host, và nút để shop sửa. Máy không chắc thì chỉ gợi ý, không tự đổi tên.
+function catalogHtml(p) {
+  const c = p.catalog || {}, pin = c.pinned || {}, choice = p.name_choice || "";
+  const btn = (kind, name, text) => `<button class="pick" data-name-choice="${kind}" data-product="${esc(p.product)}" data-name="${esc(name)}">${esc(text)}</button>`;
+  const host = c.host_name ? ` Host nói: “${esc(c.host_name)}”.` : "";
+  if (choice === "pick") return `<p class="from-list">Tên bạn chọn theo danh mục của shop.${host} ${btn("", "", "Bỏ chọn")}</p>`;
+  if (choice === "host") return `<p class="from-list">Tên theo lời host, bạn đã bỏ tên theo danh mục. ${btn("", "", "Lấy lại tên danh mục")}</p>`;
+  const why = c.reason ? ` title="Máy chọn vì host nói: “${esc(c.reason)}”"` : "";
+  const near = c.title ? [] : (Array.isArray(c.suggest) ? c.suggest : []);
+  return (c.title ? `<p class="from-list"${why}>Tên theo danh mục của shop.${host} ${btn("host", "", "Không phải món này")}</p>` : "")
+    + (near.length ? `<p class="from-list">Trong danh mục của shop, có thể là: ${near.map((t) => btn("pick", t, t)).join(" ")}</p>` : "")
+    + (pin.title && !pin.same && !near.includes(pin.title) ? `<p class="from-list">Lúc đó TikTok đang ghim: ${btn("pick", pin.title, pin.title)}</p>`
+      : pin.same ? `<p class="from-list">Lúc đó TikTok cũng ghim món này.</p>` : "");
+}
 function productHtml(p, series) {
   const name = p.name || p.seg_name || p.product;
   const clips = shownClips(p);
@@ -671,6 +686,7 @@ function productHtml(p, series) {
       <h3 class="p-name">${esc(name)}</h3>
       <span class="p-state">${esc(productState(p))}</span>
     </header>
+    ${catalogHtml(p)}
     <p class="p-line">${priceHtml(p)} <span class="facts">${facts.join(", ")}</span></p>
     ${badges}
     ${claims.length ? `<ul class="uses">${claims.map(claimHtml).join("")}</ul>` : ""}
@@ -719,6 +735,15 @@ $("#products").addEventListener("click", async (e) => {
     v.src = play.dataset.play; v.controls = true; v.autoplay = true; v.playsInline = true; v.preload = "metadata";
     play.replaceWith(v);
     return;
+  }
+  const pick = e.target.closest("[data-name-choice]");
+  if (pick) {
+    try {
+      await api("/api/cards/name", { method: "POST", body: { stream_id: S.room, product: pick.dataset.product,
+        choice: pick.dataset.nameChoice, name: pick.dataset.name } });
+    } catch (ex) { toast("Chưa đổi được tên: " + ex.message, "error"); return; }
+    toast(pick.dataset.nameChoice === "pick" ? "Đã lấy tên này cho món." : pick.dataset.nameChoice === "host" ? "Đã quay về tên theo lời host." : "Đã bỏ lựa chọn.");
+    return; // trang vẽ lại khi máy chủ gửi danh sách món mới (một hai giây)
   }
   const btn = e.target.closest("[data-choice]");
   if (btn) {

@@ -17,19 +17,27 @@ CFG = {"prompt": "v7", "provider": "kaggle", "model": "google/gemini-3-flash-pre
 
 
 class Gate:
-    """Answers the card with `card` and counts the calls of each job."""
-    def __init__(self, card: dict):
-        self.card, self.jobs = card, []
+    """Answers the card with `card`, the questions about the shop's list with `catalog` (in order, the last one repeats),
+    and keeps every request."""
+    def __init__(self, card: dict, *catalog):
+        self.card, self.catalog, self.jobs, self.bodies = card, list(catalog), [], []
 
-    def call(self, _args, _key, _body, *, job="", stream_id=""):
+    def call(self, _args, _key, body, *, job="", stream_id=""):
         self.jobs.append(job)
-        return {"choices": [{"message": {"content": json.dumps(self.card if job == "card" else {}, ensure_ascii=False)}}]}
+        self.bodies.append((job, json.dumps(body, ensure_ascii=False, sort_keys=True)))
+        ans = self.card if job == "card" else {}
+        if job == "catalog" and self.catalog:
+            ans = self.catalog.pop(0) if len(self.catalog) > 1 else self.catalog[0]
+        if isinstance(ans, Exception):
+            raise ans
+        return {"choices": [{"message": {"content": json.dumps(ans, ensure_ascii=False)}}]}
 
 
-def run(gate: Gate, event: str, a: int, b: int, version: int = 1, text: dict | None = None, **ctx) -> dict:
+def run(gate: Gate, event: str, a: int, b: int, version: int = 1, text: dict | None = None, name: str = "kem dưỡng",
+        **ctx) -> dict:
     t = {**TEXT, **(text or {})}
     utts = [{"utt_id": f"s{i:04d}", "start": i * 5.0, "end": i * 5.0 + 5} for i in t]
-    ev = {"stream_id": "room", "product": "m01", "version": version, "event": event, "name": "kem dưỡng",
+    ev = {"stream_id": "room", "product": "m01", "version": version, "event": event, "name": name,
           "segments": [[f"s{a:04d}", f"s{b:04d}"]]}
     c = {"utts": utts, "text": {f"s{i:04d}": x for i, x in t.items()}, "pb_probs": {}, "shop": "x", **ctx}
     return j3.process_product_event(ev, c, gate=gate, card_cfg=CFG, clip_cfg={"prompt": "clip_j2"})
@@ -84,14 +92,50 @@ def test_only_at_the_end_of_the_same_version() -> None:
     assert cards(g) == 4
 
 
-def test_catalog_row_of_the_kept_card() -> None:
-    """The card points at a row number of the list it was asked with, so that list is kept with it."""
+ROWS = [{"product_id": "1", "title": "Kem dưỡng ẩm A"}, {"product_id": "2", "title": "Kem dưỡng ẩm B"}]
+FOUND = {"rieng": "B", "ma_dm": 2, "name_dm": "Kem dưỡng ẩm B 50ml"}
+
+
+def test_catalog_answer_is_kept_with_the_card() -> None:
     j3._LAST_CARDS.clear()
-    rows = [{"product_id": "1", "title": "Kem dưỡng ẩm A"}, {"product_id": "2", "title": "Kem dưỡng ẩm B"}]
-    g = Gate({**CARD, "ma_dm": 2, "name_dm": "Kem dưỡng ẩm B"})
-    first = run(g, "close", 0, 9, catalog=rows)
-    last = run(g, "final", 0, 10, catalog=rows[::-1])
-    assert cards(g) == 1 and first["catalog"] == last["catalog"] and last["card"]["name"] == "Kem dưỡng ẩm B"
+    g = Gate(CARD, FOUND)
+    first = run(g, "close", 0, 9, catalog=ROWS)
+    last = run(g, "final", 0, 10, catalog=ROWS[::-1])
+    assert cards(g) == 1 and g.jobs.count("catalog") == 1  # not asked again, so the name cannot jump when the room ends
+    assert first["catalog"] == last["catalog"] and last["card"]["name"] == "Kem dưỡng ẩm B 50ml"
+    assert last["catalog"]["host_name"] == "kem dưỡng ẩm" and last["catalog"]["product_id"] == "2"
+
+
+def test_catalog_error_is_asked_again_at_the_end() -> None:
+    j3._LAST_CARDS.clear()
+    g = Gate(CARD, RuntimeError("timeout"), FOUND)
+    first = run(g, "close", 0, 9, catalog=ROWS)
+    assert first["card"]["name"] == "kem dưỡng ẩm" and first["catalog"] == {}  # the card is as good as without the list
+    last = run(g, "final", 0, 10, catalog=ROWS)
+    assert cards(g) == 1 and last["card"]["name"] == "Kem dưỡng ẩm B 50ml"
+
+
+def test_suggestion_and_pin_never_rename() -> None:
+    j3._LAST_CARDS.clear()
+    g = Gate(CARD, {"ma_dm": None}, {"ket_luan": "phan_van", "dong": [1]})
+    r = run(g, "close", 0, 9, catalog=ROWS, pin_spans=[(0.0, 50.0, "2")])
+    assert r["card"]["name"] == "kem dưỡng ẩm"
+    assert r["catalog"] == {"host_name": "kem dưỡng ẩm", "suggest": ["Kem dưỡng ẩm A"],
+                            "pinned": {"title": "Kem dưỡng ẩm B", "product_id": "2", "same": False}}
+
+
+def test_catalog_changes_no_other_request() -> None:
+    """Card, clips and everything else are asked word for word the same with and without the shop's list."""
+    seen = []
+    for name in ("kem dưỡng", ""):  # "" = J2 gave no name, the clip prompt then uses the card's name
+        for rows in ([], ROWS):
+            j3._LAST_CARDS.clear()
+            g = Gate(CARD, FOUND)
+            r = run(g, "close", 0, 15, catalog=rows, name=name)
+            seen.append((sorted(b for b in g.bodies if b[0] != "catalog"), r["clip_msgs"], r["clips"]))
+            assert g.jobs.count("catalog") == (1 if rows else 0) and g.jobs.count("clip_judge") > 0
+            assert bool(r["catalog"]) == bool(rows)
+        assert seen[-1] == seen[-2], name
 
 
 def test_money() -> None:
