@@ -35,7 +35,6 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import danh_muc  # noqa: E402
 import providers  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -248,9 +247,7 @@ def user_message(item: dict) -> str:
     brand = SHOP_BRAND.get(item["shop"])
     shop = (f"Kênh chính hãng của {brand}." if brand
             else "Kênh bán nhiều hãng (chuỗi cửa hàng hoặc KOL): chỉ ghi brand khi host nói.")
-    # 26/12: item["danh_muc"] = các món của shop (llm/danh_muc.py); không có thì lời nhắn giữ nguyên
-    return (f"Kênh: {channel_of(item['stream_id'])}. {shop}\n{danh_muc.note(item.get('danh_muc') or [])}"
-            f"{both_note()}Lời host khi bán món này:\n{text}\n\n"
+    return (f"Kênh: {channel_of(item['stream_id'])}. {shop}\n{both_note()}Lời host khi bán món này:\n{text}\n\n"
             "Trả lời bằng json.")
 
 
@@ -301,8 +298,7 @@ def parse_card(content: str) -> dict:
             **({"sale_quote": str(d.get("sale_quote") or "").strip()} if "sale_quote" in d else {}),
             **({"prices": [{"gia": to_int_price(x.get("gia")), "loai": str(x.get("loai") or "").strip(),
                             "cau": str(x.get("cau") or "").strip()}
-                           for x in (d.get("prices") or []) if isinstance(x, dict)][:12]} if "prices" in d else {}),
-            **({"ma_dm": d.get("ma_dm"), "name_dm": str(d.get("name_dm") or "")} if "ma_dm" in d else {})}
+                           for x in (d.get("prices") or []) if isinstance(x, dict)][:12]} if "prices" in d else {})}
 
 
 def _fold_text(s: str) -> str:

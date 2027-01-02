@@ -66,6 +66,9 @@ PRODUCTS = [
          price_hint=None, sale_quote="live chỉ còn năm trăm chín chín nghìn", sale_quote_ok=True, sale_quote_t=50.0,
          prices=[{"gia": 999000, "loai": "giá gốc", "cau": "Giá ngoài là chín trăm chín chín nghìn"},
                  {"gia": 599000, "loai": "giá live", "cau": "live chỉ còn năm trăm chín chín nghìn"}],
+         catalog={"title": "Bàn chải điện sóng âm Oral Pro", "name": "Bàn chải điện sóng âm Oral Pro",
+                  "host_name": "Bàn chải điện \"ô rô\" <5 chế độ>", "reason": "sóng âm, năm chế độ",
+                  "pinned": {"title": "Bàn chải điện sóng âm Oral Pro", "product_id": "1", "same": True}},
          viewers_avg=412, segments=[[22.0, 112.0]]),
     dict(product="m02", version=1, seg_name="Máy hút bụi", status="closed", opened_t=124.0, closed_t=205.0,
          name="Máy hút bụi cầm tay Dream Mini", brand="Dream", category="gia dụng", sale_price=1400000,
@@ -79,6 +82,9 @@ PRODUCTS = [
                 {"ten": "Đầu hút nệm <mẫu>", "loai": "mon_rieng", "t": 168.0, "trich": "đầu hút nệm mã \"chín\"", "trich_ok": True},
                 {"ten": "Bản pin rời", "loai": "bien_the", "t": 176.0, "trich": "bản pin rời", "trich_ok": True},
                 {"ten": "Lõi lọc dự phòng", "loai": "qua_tang", "t": None, "trich": "tặng lõi lọc", "trich_ok": False}],
+         catalog={"host_name": "Máy hút bụi cầm tay Dream Mini",
+                  "suggest": ["Máy hút bụi cầm tay Dream Mini S2 màu trắng", "Máy hút bụi cầm tay Dream Mini S2 màu đen"],
+                  "pinned": {"title": "Đầu hút khe cho máy hút bụi Dream", "product_id": "2", "same": False}},
          viewers_avg=388, segments=[[124.0, 205.0]]),
     dict(product="m03", version=1, seg_name="Nồi chiên", status="open", opened_t=222.0, closed_t=None,
          name=None, brand=None, category=None, sale_price=None, list_price=None, claims=[], claim_sources=[],
@@ -144,6 +150,9 @@ def sentences(sid: str) -> list[dict]:
     return out
 
 
+NAMES: dict[str, tuple[str, str]] = {}  # product -> (choice, name), as in the real name_choices table
+
+
 def product_rows(sid: str) -> list[dict]:
     rows = []
     for p in PRODUCTS:
@@ -153,9 +162,13 @@ def product_rows(sid: str) -> list[dict]:
         if sid != SID_DONE:
             d["status"] = "open"
             d["name"] = d["brand"] = d["sale_price"] = d["list_price"] = None
-            d["claims"], d["claim_sources"], d["prices"] = [], [], []
+            d["claims"], d["claim_sources"], d["prices"], d["catalog"] = [], [], [], {}
         elif p["product"] == "m03":
             d["status"] = "closed"
+        choice, picked = NAMES.get(p["product"], ("", "")) if sid == SID_DONE else ("", "")
+        d["name_choice"] = choice
+        if choice:
+            d["name"] = picked if choice == "pick" else (d.get("catalog") or {}).get("host_name") or d["name"]
         d["clips"] = []
         for cid, a, b, lvl, why, choice in CLIPS.get(p["product"], []):
             if sid != SID_DONE:
@@ -220,8 +233,11 @@ def api_snapshot(sid: str) -> dict:
 @app.get("/api/rooms/{sid}/stream")
 async def api_stream(sid: str) -> StreamingResponse:
     async def gen():
-        seen = 0
+        seen, names = 0, dict(NAMES)
         while True:
+            if names != NAMES:
+                names = dict(NAMES)
+                yield f"event: products\ndata: {json.dumps(product_rows(sid), ensure_ascii=False)}\n\n"
             s = sentences(sid)
             if len(s) > seen:
                 yield f"event: sentences\ndata: {json.dumps(s[seen:], ensure_ascii=False)}\n\n"
@@ -240,6 +256,19 @@ class Choice(BaseModel):
 
 @app.post("/api/clips/choice")
 def api_choice(c: Choice) -> dict:
+    return {"ok": True}
+
+
+class NameChoice(BaseModel):
+    stream_id: str
+    product: str
+    choice: str
+    name: str = ""
+
+
+@app.post("/api/cards/name")
+def api_card_name(c: NameChoice) -> dict:
+    NAMES[c.product] = (c.choice, c.name)
     return {"ok": True}
 
 

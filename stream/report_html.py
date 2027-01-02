@@ -37,6 +37,7 @@ LEVEL_VN = {"dat": "Đạt", "tam": "Tạm", "khong": "Chưa đạt"}
 CHOICE_VN = {"keep": "Giữ", "drop": "Bỏ"}
 SOURCE_VN = {"live": "live thật", "replay": "phát lại", "file": "video có sẵn", "upload": "video tải lên"}
 JOB_VN = {"segment": "Tách món", "card": "Thẻ món", "clip_judge": "Chấm clip", "itemize": "Khai món trong đoạn",
+          "catalog": "Tìm món trong danh mục shop",
           "phase_read": "Đọc pha"}
 # 17/12: card v7 also lists every price the host said for the product (`prices`: {gia, loai, cau}). The sale price is
 # one pick among them, and the pick changes between LLM calls: on the held-out test (whole chain, 18 priced products,
@@ -86,16 +87,19 @@ def points_line(p: dict) -> str:
 def load(dsn: str | None, sid: str) -> dict:
     """Everything the report shows, read from Postgres in one connection."""
     with common.get_pg_conn(dsn) as conn, conn.cursor() as cur:
+        common.ensure_schema_updates(conn)  # a database made before name_choices
         cur.execute("SELECT * FROM sessions WHERE stream_id = %s", (sid,))
         sess = _rows(cur)
         if not sess:
             raise SystemExit(f"unknown room {sid}")
-        cur.execute("""
+        cur.execute(f"""
             SELECT DISTINCT ON (p.product) p.product, p.version, p.name AS seg_name, p.status, p.opened_t, p.closed_t,
-                   p.viewers_avg, p.viewers_pct, c.name, c.brand, c.category, c.sale_price, c.list_price, c.claims,
-                   c.claim_sources, c.price_hint, c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices, c.items
+                   p.viewers_avg, p.viewers_pct, {common.CARD_NAME} AS name, c.brand, c.category, c.sale_price, c.list_price, c.claims,
+                   c.claim_sources, c.price_hint, c.sale_quote, c.sale_quote_ok, c.sale_quote_t, c.prices, c.items,
+                   c.catalog, COALESCE(h.choice, '') AS name_choice
             FROM products p
             LEFT JOIN cards c ON c.stream_id = p.stream_id AND c.product = p.product AND c.version = p.version
+            {common.CARD_NAME_JOIN}
             WHERE p.stream_id = %s ORDER BY p.product, p.version DESC""", (sid,))
         prods = [p for p in _rows(cur) if p["status"] != "dropped"]
         cur.execute("""
@@ -281,6 +285,25 @@ def segment_items_html(items: list[dict]) -> str:
             f"gộp vào món này.</p><ul>{''.join(rows)}</ul></div>")
 
 
+def catalog_line(p: dict) -> str:
+    """Where the card's name comes from, when the shop has a product list (cards.catalog, LIVECLIP_CATALOG=1)."""
+    cat, choice = _json(p.get("catalog")) or {}, p.get("name_choice") or ""
+    host, near = cat.get("host_name") or "", cat.get("suggest") or []
+    if choice == "pick":
+        return f"Tên shop chọn theo danh mục. Host nói: “{host}”." if host else "Tên shop chọn theo danh mục."
+    if choice == "host":
+        return "Tên theo lời host, shop đã bỏ tên theo danh mục."
+    out = []
+    if cat.get("title"):
+        out.append(f"Tên theo danh mục của shop. Host nói: “{host}”.")
+    elif near:
+        out.append("Tên theo lời host. Trong danh mục của shop, có thể là: " + "; ".join(near) + ".")
+    pin = cat.get("pinned") or {}
+    if pin.get("title"):
+        out.append("TikTok lúc đó cũng ghim món này." if pin.get("same") else f"TikTok lúc đó ghim: {pin['title']}.")
+    return " ".join(out)
+
+
 def _mean(xs: list[float]) -> float | None:
     return sum(xs) / len(xs) if xs else None
 
@@ -379,6 +402,7 @@ def render(d: dict, clip_link: Callable[[str], str], thumbs: bool = True) -> str
                     + "</ul></details>") if cmts else ""
         sections.append(
             f"<section class='prod' id='{e(p['product'])}'><h2><span class='code'>{e(p['product'])}</span> {e(name)}</h2>"
+            + (f"<p class='mute small'>{e(catalog_line(p))}</p>" if catalog_line(p) else "") +
             f"<p class='mute'>{e(' · '.join(facts))}{' · ' if facts else ''}bán {len(p['runs'])} lần ("
             f"{', '.join(tc(a) + '–' + tc(b) for a, b in p['runs'][:6])}{', …' if len(p['runs']) > 6 else ''}), "
             f"tổng {mins(p['sold_s'])}"

@@ -178,27 +178,50 @@ docker compose -f docker/compose.yml exec ingest python3 /app/src/stream/replay.
      (riêng đọc pha 0,016 USD). Câu nói xong đến lúc có pha: trung vị 12 giây; phát hiện món đến lúc có thẻ: trung vị
      22 giây; hết phòng đến video cuối: 110 giây. Phòng này không có nhãn người nên chỉ cho biết hệ thống chạy ổn, không
      cho biết độ chính xác.
-10. Danh mục sản phẩm của shop (26/12, mặc định tắt): nạp một lần cho mỗi kênh, các phiên sau của kênh dùng lại. Đặt
-    `LIVECLIP_CATALOG=1` trong `docker/.env` rồi tạo lại container `spark`. Khi đó J3 gửi kèm danh sách tên món của shop
-    lúc làm thẻ (`llm/danh_muc.py`) để thẻ ghi đúng tên chính thức; món khớp được lưu ở `cards.catalog`.
+10. Danh mục sản phẩm của shop (26/12, hai bước từ 2/1, mặc định tắt): nạp một lần cho mỗi kênh, các phiên sau của kênh
+    dùng lại. Đặt `LIVECLIP_CATALOG=1` trong `docker/.env` rồi tạo lại container `spark`. Khi đó J3 làm thẻ như thường, rồi
+    hỏi riêng xem món đó có trong danh mục của shop không (`llm/danh_muc.py`). Kết quả lưu ở `cards.catalog`.
     - Nạp: `python stream/shop_catalog.py load products.csv --channel <kênh>` (CSV hay JSON, cột `product_id, title, brand,
       price, original_price`). Xem lại: `python stream/shop_catalog.py show --channel <kênh>`.
       Danh sách do shop đưa; hệ thống không tự lấy dữ liệu từ TikTok.
     - Bảng `shop_products` giữ cả giá đang bán và giá gốc trên trang shop, chỉ để tham khảo. LLM không thấy hai giá này,
       vì giá chốt trong live thường khác.
-    - Danh mục dài hơn 40 món thì chỉ gửi món đang ghim và các món gần lời host nhất.
     - Shop đăng một món nhiều lần để chạy khuyến mãi thì chỉ gửi một dòng; các dung tích của một sản phẩm cũng chung một dòng.
-    - Combo (tên bắt đầu bằng combo, bộ, set, cặp) là một dòng riêng, giữ nguyên tên; LLM chỉ chọn dòng đó khi host bán gộp
-      với một giá, món lẻ có quà tặng kèm vẫn là món lẻ.
-    - LLM ghi tên theo lời host trước, rồi mới chọn dòng khớp. Khớp thì thẻ dùng tên theo danh mục (tên theo lời host vẫn
-      lưu ở `cards.catalog.host_name`); không khớp, hay dung tích host nói không có ở dòng đó, thì giữ tên theo lời host.
-    - Thử trên 28 món của 8 phiên CeraVe cũ, danh mục 30 món, 3 lượt: tên đúng trung bình 21,7 → 25,7. Khi cố tình xoá đúng
-      món đang bán khỏi danh mục (2 lượt) thì tên đúng còn 18, tức là tệ hơn không có danh mục. Vì vậy chỉ nạp cho kênh có
-      danh mục gần đủ các món hay bán trong live; kênh chưa nạp thì không đổi gì.
-    - Phòng CeraVe live thật 30 phút (26/12, danh mục 52 dòng): chạy không lỗi. Làm lại thẻ của 12 món trong phòng đó, đúng và rõ
-      sản phẩm 54% → 83%; tính cả tên đúng mà chung chung thì 75% → 83%; tỉ lệ sai bằng nhau (17%). Danh mục cũng kéo sai một món:
-      sữa rửa mặt SA bị ghi thành Blemish Control. Mới một phòng của một shop, host không đọc giá nên chưa kiểm được giá.
-    - Không có danh mục, tắt, hay đọc danh mục lỗi thì thẻ làm như cũ. Test: `stream/test_shop_catalog.py`.
+      Combo (tên bắt đầu bằng combo, bộ, set, cặp) là một dòng riêng, giữ nguyên tên.
+    - Từng bước, sau khi có thẻ:
+      1. Danh mục từ 40 dòng trở xuống thì gửi hết. Dài hơn thì lấy 40 dòng gần tên trên thẻ nhất: BM25, cụm 2–4 ký tự
+         (TF-IDF) và e5-small, trộn bằng RRF. Phần quà tặng trong tên không dùng để tìm.
+      2. Hỏi LLM: trong các dòng này có món đó không. Chỉ chọn khi host có nói một đặc điểm riêng của dòng đó; không thì trả
+         lời "không có" và thẻ giữ tên theo lời host.
+      3. Câu trên trả lời "không có" thì hỏi thêm một câu để gợi ý tối đa 3 dòng. Gợi ý không tự đổi tên.
+      4. Code kiểm số dòng và dung tích; host nói dung tích mà dòng đó không có thì coi như "không có".
+      5. Đối chiếu với món TikTok đang ghim lúc host bán (khi danh mục có mã sản phẩm): chỉ báo cho shop, không đổi tên.
+         Ghim treo sẵn từ hơn 60 giây trước khi host chuyển sang món này thì bỏ qua.
+    - Trang phòng live và báo cáo ghi rõ tên nào theo danh mục, tên nào theo lời host. Shop bấm "Không phải món này" để quay
+      về tên theo lời host, hay bấm một gợi ý để lấy tên đó. Lựa chọn lưu ở bảng `name_choices`, áp cho cả các bản sau của món.
+    - Thẻ và câu hỏi chấm clip không thấy danh mục, nên bật hay tắt thì hai phần này vẫn như nhau.
+    - Danh mục trên 40 dòng cần model `intfloat/multilingual-e5-small` (khoảng 0,5 GB, thêm khoảng 0,9 GB RAM) để ở
+      `data/models/multilingual-e5-small`, hoặc trỏ bằng `LIVECLIP_E5_DIR`. Không có model thì vẫn chạy, tìm bằng hai bảng còn
+      lại. Tải: `hf download intfloat/multilingual-e5-small --local-dir data/models/multilingual-e5-small`.
+    - Số đo (2/1), ba shop có danh mục đủ món (CeraVe, Cocoon, Lemonade), 62 món của các phiên cũ, mỗi món hỏi 5 lượt. Các món
+      này cũng dùng khi chọn câu hỏi, nên đây là số kiểm code, chưa phải số trên shop mới:
+
+      | | Danh mục có món đó | Danh mục thiếu món đó |
+      |---|---|---|
+      | Đổi đúng tên | 78% | - |
+      | Giữ tên theo lời host, gợi ý có món đúng | 17% | - |
+      | Giữ tên theo lời host, không gợi ý | 4% | 89% |
+      | Giữ tên theo lời host, gợi ý thừa | - | 5% |
+      | Đổi sang bản khác của cùng món (chai và túi refill) | - | 6% |
+      | Đổi sang món khác | 1/310 lượt | 0/310 lượt |
+
+    - Phát lại phiên cũ của ba shop qua cả hệ thống (×5, bốn lượt, 370 lượt gọi 0 lỗi): 35 món cuối cùng thì 29 món lấy đúng
+      tên trong danh mục, 5 món giữ tên theo lời host và có gợi ý đúng, 1 món không có gợi ý. Thêm khoảng 0,05 USD mỗi giờ
+      live (6–9% tiền LLM của phòng), mỗi lượt hỏi khoảng 1 giây.
+    - Danh mục thiếu nhiều món thì ít tác dụng và dễ nhầm hơn, nên nạp đủ món của shop trước khi bật.
+    - RAM container `spark` lên 8,35 trên 9 GB khi chạy hai phòng cùng lúc và có nạp model tìm kiếm.
+    - Không có danh mục, tắt, hay LLM lỗi thì thẻ giữ tên theo lời host. Test: `stream/test_shop_catalog.py`,
+      `stream/test_keep_card.py`.
 11. Chạy lại từ đầu một phiên: `bash stream/reset.sh` (dừng `spark`, xoá `data/stream/checkpoints`, xoá các topic `live.*`, `TRUNCATE` các bảng kết quả trừ `model_registry`, bật lại `spark`), đợi 4 job in `Started` rồi replay. Cache LLM ở `data/stream/llm_cache` giữ lại để khỏi gọi lại.
 
 ### Chạy thật trong Docker (27/11, prettyskin_0922 ×60)

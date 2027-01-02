@@ -6,6 +6,8 @@ Reads `live.products` (`close`, `final`) from Kafka. For each `(stream_id, produ
      and updates `sentences.phase_final`.
   3. Extracts product card via `llm/card.py` through `llm_gate` (model/prompt from `model_registry`). At the end of the
      room the card made during the live is kept when the segment barely changed (`card_still_fits`).
+     With LIVECLIP_CATALOG=1 (26/12, default off), looks for the product in the shop's own list (`llm/danh_muc.py`, job
+     `catalog`) while the clips are judged: one call, a second one only to suggest names when the first finds nothing.
   4. Generates candidate 30-90s clips via `highlight/chon_hl.py` (`top_clips(..., 99, 0.3)`).
   5. Judges candidate clips via `highlight/cham_clip.py` (`clip_j2`, `thinking=minimal`) through `llm_gate`.
      With LIVECLIP_ITEMIZE=1 (18/12, default off), lists every item the host sold in the product's segment
@@ -170,6 +172,18 @@ def _itemize_result(fut, pool, utts, texts, mine, sid, pcode) -> list[dict]:
         pool.shutdown(wait=False)
 
 
+def _match_catalog(gate, ca, card_info: dict[str, Any], lines: list[str], rows: list[dict], pinned: list[str],
+                   sid: str) -> dict[str, Any]:
+    """The card's product in the shop's list (danh_muc.match), asked on the card's account and model."""
+    la = copy.copy(ca)
+    la.thinking = danh_muc.THINKING
+
+    def ask(messages: list[dict]) -> str:
+        resp = gate.call(la, None, providers.make_body(la, messages), job="catalog", stream_id=sid)
+        return ((((resp or {}).get("choices") or [{}])[0].get("message")) or {}).get("content") or ""
+    return danh_muc.match(card_info, lines, rows, ask, pinned)
+
+
 def _pin_times_from_events(shop_events: list[dict]) -> list[float]:
     """Compute pin change timestamps from raw shop_events (mirrors tien_ich.pin_changes_g)."""
     out, last = [], None
@@ -260,6 +274,7 @@ def process_product_event(
         viewers:      list[(t, viewers_int)] sorted by t
         shop:         str
         prod_names:   dict[product code -> name] (optional; the itemize pass lists the products sold before)
+        catalog, pinned_ids, pin_spans: the shop's product list and what was pinned (optional, stream/shop_catalog.py)
     """
     w = _ensure_g3()
     sid = ev["stream_id"]
@@ -322,10 +337,6 @@ def process_product_event(
     prod_lines = [f"[{card.mmss(utts[i]['start'])}] {texts.get(utts[i]['utt_id'], '')}" for i in line_utts]
     item = {"key": pcode, "stream_id": sid, "unit": u["unit"], "side": "online",
             "shop": u["shop"], "lines": prod_lines}
-    # 26/12: the shop's own product list (LIVECLIP_CATALOG=1), so the card picks a real product name
-    cat_rows = danh_muc.shortlist(ctx.get("catalog") or [], prod_lines, ctx.get("pinned_ids"))
-    if cat_rows:
-        item["danh_muc"] = cat_rows
     card_body = card.body_for(item, ca)
 
     # Step 2b (18/12): itemize the segment (prompt khai_v6), in its own thread while the card and clips run
@@ -349,10 +360,12 @@ def process_product_event(
         ph_fut = ph_pool.submit(read_phase_llm, gate, c_cfg, sid, u["shop"], utts, texts, max(b for _, b in segs))
 
     card_info: dict[str, Any] = {}
+    made: dict[str, Any] = {}  # what _LAST_CARDS keeps of this card
+    catalog: dict[str, Any] | None = None  # None = not asked yet
     line_ids = [utts[i]["utt_id"] for i in line_utts]
     old = _LAST_CARDS.pop((sid, pcode), None) if ev.get("event") == "final" else None
     if old and old["version"] == version and card_still_fits(old, line_ids, texts, prod_lines):
-        card_info, cat_rows = copy.deepcopy(old["raw"]), old["cat_rows"]
+        card_info, catalog = copy.deepcopy(old["raw"]), old.get("catalog")
         print(f"[J3] kept the card of {sid} {pcode} v{version} at the end of the room", flush=True)
     elif gate is not None:
         try:
@@ -361,11 +374,20 @@ def process_product_event(
             parsed = card.parse_card(content)
             card_info = {} if "raw" in parsed else parsed
             if card_info and ev.get("event") != "final":
-                _LAST_CARDS[sid, pcode] = {"version": version, "uids": line_ids, "raw": copy.deepcopy(card_info),
-                                           "cat_rows": cat_rows}
+                made = {"version": version, "uids": line_ids, "raw": copy.deepcopy(card_info)}
+                _LAST_CARDS[sid, pcode] = made
         except Exception as ex:  # noqa: BLE001
             print(f"[J3] card error {sid} {pcode}: {ex}", flush=True)
-    catalog = danh_muc.apply(card_info, cat_rows, ctx.get("pinned_ids"))
+
+    # Step 2d (26/12, as its own question since 2/1): the product in the shop's list, while the clips are judged. The card
+    # and the clip prompts never see the list, so they are the same with the switch on or off.
+    cat_rows = ctx.get("catalog") or []
+    cat_fut, cat_pool = None, None
+    if gate is not None and cat_rows and card_info.get("name") and catalog is None:
+        cat_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        cat_fut = cat_pool.submit(_match_catalog, gate, ca, copy.deepcopy(card_info), prod_lines, cat_rows,
+                                  ctx.get("pinned_ids") or [], sid)
+
     # harness layers 2 and 3 (code only): price quote really in the host's words, a source sentence for each claim
     card_info = product_result.check_card(card_info, prod_lines, [utts[i]["start"] for i in line_utts])
 
@@ -404,6 +426,19 @@ def process_product_event(
                     print(f"[J3] clip judge error {sid} {pcode}: {ex}", flush=True)
 
     items = _itemize_result(it_fut, it_pool, utts, texts, line_utts, sid, pcode)
+    if cat_fut is not None:
+        try:
+            catalog = made["catalog"] = cat_fut.result()
+        except Exception as ex:  # noqa: BLE001
+            print(f"[J3] catalog error {sid} {pcode}: {ex}", flush=True)
+        finally:
+            cat_pool.shutdown(wait=False)
+    catalog = dict(catalog or {})
+    if cat_rows and card_info.get("name"):  # what TikTok had pinned meanwhile: shown to the shop, never renames the card
+        pin = danh_muc.pin_note(catalog, cat_rows, shop_catalog.pinned_during(
+            ctx.get("pin_spans") or [], [(utts[a]["start"], utts[b]["end"]) for a, b in segs]))
+        if pin:
+            catalog = {"host_name": card_info["name"], **catalog, "pinned": pin}
 
     # 25/12: sentence phases also use what Gemini read. Clips keep the probs above: the clip formula was set on them and
     # did not get better with these phases (train + dev).
@@ -445,7 +480,7 @@ def process_product_event(
         "stream_id": sid,
         "product": pcode,
         "version": version,
-        "card": card_info,
+        "card": {**card_info, "name": catalog["name"]} if catalog.get("name") else card_info,
         "catalog": catalog,
         "card_model": ca.model,
         "row": built["row"],
@@ -538,6 +573,7 @@ def load_session_ctx_pg(conn, sid: str) -> dict[str, Any]:
         "prod_names": prod_names,
         "catalog": shop_catalog.for_room(conn, sid),
         "pinned_ids": shop_catalog.pinned_ids(shop_events),
+        "pin_spans": shop_catalog.pin_spans(shop_events),
     }
 
 

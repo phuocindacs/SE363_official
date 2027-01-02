@@ -95,12 +95,14 @@ def export_report(dsn: str, stream_id: str, out_dir: Path | None = None) -> Path
             vseries = [(float(t), int(v)) for t, v in cur.fetchall() if v is not None]
             vpct = chon_hl.session_pct(vseries) if len(vseries) >= 10 else None
 
-            cur.execute("""
+            common.ensure_schema_updates(conn)
+            cur.execute(f"""
                 SELECT p.product, p.version, p.name, p.segments, p.opened_t, p.closed_t,
-                       c.name, c.brand, c.category, c.sale_price, c.list_price, c.claims
+                       {common.CARD_NAME} AS name, c.brand, c.category, c.sale_price, c.list_price, c.claims
                 FROM products p
                 LEFT JOIN cards c
                   ON c.stream_id = p.stream_id AND c.product = p.product AND c.version = p.version
+                {common.CARD_NAME_JOIN}
                 WHERE p.stream_id = %s AND p.status != 'superseded'
                 ORDER BY COALESCE(p.opened_t, 0) ASC, p.product ASC
             """, (stream_id,))
