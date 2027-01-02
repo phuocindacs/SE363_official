@@ -130,6 +130,41 @@ def kaggle_exe() -> str:
     return str(local) if local.exists() else (shutil.which("kaggle") or "kaggle")
 
 
+def kaggle_config_dir(env: dict) -> Path:
+    """Thư mục cấu hình mà CLI `kaggle` sẽ chọn với biến môi trường `env` (chép cách chọn của `KaggleApi` bản 2.2.5)."""
+    if env.get("KAGGLE_CONFIG_DIR"):
+        return Path(env["KAGGLE_CONFIG_DIR"])
+    home = Path(os.path.expanduser("~"))
+    if sys.platform.startswith("linux") and not (home / ".kaggle").exists():
+        return Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "kaggle"
+    return home / ".kaggle"
+
+
+AUTH_RETRY_S = 2.0  # nghỉ trước khi gọi lại `kaggle b auth` lần hai
+# CLI in một trong hai câu này khi token sai, hết hạn hoặc thiếu quyền (lỗi mạng và lỗi 5xx in câu khác)
+BAD_TOKEN = ("Authentication required", "Authentication failed")
+
+
+def kaggle_auth(cfg: dict, env_file: str) -> subprocess.CompletedProcess:
+    """Chạy `kaggle b auth` ghi khoá proxy vào `env_file`; lỗi thì nghỉ AUTH_RETRY_S giây rồi thử lại đúng một lần.
+    Token sai thì không thử lại. Trả kết quả lần chạy cuối, nơi gọi tự báo lỗi.
+
+    2/1: CLI kiểm thư mục cấu hình rồi mới tạo (không có exist_ok), nên hai tiến trình Spark xin khoá lần đầu cùng lúc
+    thì một bên chết vì FileExistsError và J2 mất khúc đó. Tạo sẵn thư mục ở đây thì CLI không phải tạo nữa."""
+    env = kaggle_cli_env(cfg)
+    try:
+        kaggle_config_dir(env).mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass  # không tạo được thì để CLI tự báo lỗi của nó
+    for last in (False, True):
+        r = subprocess.run([kaggle_exe(), "b", "auth", "-y", "--env-file", env_file], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env)
+        if r.returncode == 0 or last or any(x in f"{r.stdout}{r.stderr}" for x in BAD_TOKEN):
+            return r
+        print(f"kaggle b auth failed, retrying once: {(r.stderr or r.stdout).strip()[-200:]}", flush=True)
+        time.sleep(AUTH_RETRY_S)
+
+
 def env_file_path(cfg: dict) -> Path:
     """Env file of the Kaggle proxy key. In Docker the secrets dir is mounted read-only, but the key lives 1 hour and
     `kaggle b auth` must rewrite it: copy it once to a writable temp dir and use that copy from then on."""
@@ -155,8 +190,7 @@ def kaggle_env(cfg: dict) -> dict:
     ef = str(path)
     why = ""
     if not path.exists() and cfg.get("token_file"):  # 27/11: có token Kaggle thì tự tạo khoá proxy lần đầu
-        r = subprocess.run([kaggle_exe(), "b", "auth", "-y", "--env-file", str(path)], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", env=kaggle_cli_env(cfg))
+        r = kaggle_auth(cfg, ef)
         why = f" (kaggle b auth: {(r.stderr or r.stdout).strip()[-300:]})" if r.returncode else ""
     if not path.exists():
         sys.exit(f"Chưa có {path}: chạy `.venv/Scripts/kaggle.exe b auth -y --env-file {ef}`{why}")
@@ -376,8 +410,7 @@ def refresh_kaggle(cfg: dict, stale: str) -> str:
         # separate processes refreshing at the same moment, and a reader caught the file half-written (KeyError
         # 'MODEL_PROXY_URL' killed J2 when the key from 27/11 had expired)
         tmp = f"{env_file}.{os.getpid()}.tmp"
-        r = subprocess.run([kaggle_exe(), "b", "auth", "-y", "--env-file", tmp], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", env=kaggle_cli_env(cfg))
+        r = kaggle_auth(cfg, tmp)
         if r.returncode != 0 or not Path(tmp).exists():
             Path(tmp).unlink(missing_ok=True)
             raise RuntimeError(f"kaggle b auth failed: {(r.stderr or r.stdout)[-300:]}")
